@@ -320,7 +320,7 @@ class TesteSite(unittest.TestCase):
         self.entrar()
         self.adicionar(valor="500", data=date.today().isoformat())
         pagina = self.cliente.get("/").get_data(as_text=True)
-        self.assertIn("Livre até o salário", pagina)
+        self.assertIn("Faltam R$ 500 para você chegar ao dia", pagina)
         self.assertIn("negativo", pagina)
         self.assertNotIn("por dia", pagina)
 
@@ -328,7 +328,52 @@ class TesteSite(unittest.TestCase):
         self.entrar()
         self.adicionar(tipo="receita", valor="900", descricao="Pix", categoria_receita="Outros",
                        data=date.today().isoformat())
-        self.assertIn("por dia", self.cliente.get("/").get_data(as_text=True))
+        pagina = self.cliente.get("/").get_data(as_text=True)
+        self.assertIn("Sobram R$ 900 até o dia", pagina)
+        self.assertIn("por dia", pagina)
+
+    def test_calendario_marca_hoje_as_contas_e_o_salario(self):
+        self.entrar()
+        self.adicionar(tipo="receita", descricao="Salário", valor="3.000", categoria_receita="Salário",
+                       data=date.today().isoformat(), repetir="on")
+        self.adicionar(descricao="Luz", valor="150", pendente="on", data=date.today().isoformat())
+        pagina = self.cliente.get("/").get_data(as_text=True)
+        self.assertIn("dias até o salário", pagina)
+        self.assertIn('class="dia hoje conta"', pagina)
+        self.assertIn("Luz: R$ 150,00", pagina)
+        self.assertIn('class="dia salario"', pagina)
+        self.assertNotIn("Tornar recorrente", pagina)
+
+    def test_editar_pode_passar_a_repetir_todo_mes(self):
+        self.entrar()
+        self.adicionar(tipo="receita", descricao="Salário", valor="3.000", categoria_receita="Salário")
+        self.assertIn("Repetir todo mês", self.cliente.get("/editar/1").get_data(as_text=True))
+        self.cliente.post("/editar/1", data={"tipo": "receita", "valor": "3.000", "descricao": "Salário",
+                                             "categoria_receita": "Salário", "data": date.today().isoformat(),
+                                             "repetir": "on"})
+        dados = self.dados()
+        self.assertEqual(len(dados["recorrentes"]), 1)
+        self.assertEqual(dados["lancamentos"][0]["recorrente"], dados["recorrentes"][0]["id"])
+        self.assertNotIn('name="repetir"', self.cliente.get("/editar/1").get_data(as_text=True))
+
+    def test_salario_sem_repetir_oferece_tornar_recorrente(self):
+        self.entrar()
+        self.adicionar(tipo="receita", descricao="Salário", valor="3.000", categoria_receita="Salário")
+        pagina = self.cliente.get("/").get_data(as_text=True)
+        self.assertIn("O salário ainda não repete todo mês.", pagina)
+        self.assertIn("Tornar recorrente", pagina)
+        self.assertIn('href="/editar/1?voltar=inicio"', pagina)
+
+    def test_inicio_mostra_contas_atrasadas_e_orcamentos(self):
+        self.entrar()
+        ontem = (date.today() - timedelta(days=1)).isoformat()
+        self.adicionar(descricao="Água", valor="80", pendente="on", data=ontem)
+        pagina = self.cliente.get("/").get_data(as_text=True)
+        self.assertIn("Mais R$ 80 em contas atrasadas.", pagina)
+        self.assertIn("Criar orçamento", pagina)
+        self.assertIn('<span class="contador">1</span>', pagina)  # Contas a pagar no menu
+        self.cliente.post("/orcamentos", data={"Lazer": "300"})
+        self.assertIn("Lazer", self.cliente.get("/").get_data(as_text=True))
 
     def test_depois_de_editar_volta_para_onde_estava(self):
         self.entrar()
@@ -471,10 +516,9 @@ class TesteSite(unittest.TestCase):
         self.cliente.post("/cofrinho", data={"acao": "guardar", "valor": "300", "descricao": "Reserva"})
         self.assertEqual(self.dados()["cofrinho"][0]["valor"], 300.0)
         pagina = self.cliente.get("/").get_data(as_text=True)
-        self.assertIn("Guardado", pagina)
+        self.assertIn("No cofrinho", pagina)
         self.assertIn("R$ 300,00", pagina)
-        self.assertIn("Livre até o salário", pagina)
-        self.assertIn("R$ 700,00", pagina)
+        self.assertIn("Sobram R$ 700 até o dia", pagina)
 
         resposta = self.cliente.post("/cofrinho", data={"acao": "retirar", "valor": "500"})
         self.assertIn("Só há R$ 300,00 no cofrinho", resposta.get_data(as_text=True))

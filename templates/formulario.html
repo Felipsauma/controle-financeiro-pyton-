@@ -83,7 +83,7 @@
         <input type="checkbox" name="pendente"{{ " checked" if campos.pendente }}>
         <span>Ainda não paguei<span class="opcao-ajuda">Fica em Contas a pagar e só entra no saldo quando você marcar como paga.</span></span>
       </label>
-      {% if not editando %}
+      {% if not editando or (not recorrente and not parcela) %}
         <label class="opcao">
           <input type="checkbox" name="repetir"{{ " checked" if campos.repetir }}>
           <span>Repetir todo mês<span class="opcao-ajuda">Para salário, aluguel, assinaturas...</span></span>

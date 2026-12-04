@@ -3,91 +3,167 @@
 {% from "_macros.html" import lancamento with context %}
 
 {% block topo %}
-  <span class="espaco"></span>
-  <h1>Início</h1>
-  <span class="espaco"></span>
+  <p class="topo-data">{{ data_por_extenso(hoje) }}</p>
+  <a class="botao botao-claro topo-lancar" href="{{ url_for('novo') }}">Novo lançamento</a>
 {% endblock %}
+
+{% set alvo = "o salário" if tem_salario else "o dia " ~ proximo.day %}
+{% set plural = "s" if dias_restantes > 1 else "" %}
 
 {% block conteudo %}
 <div class="inicio">
 
-  {# A régua do mês: do último salário até o próximo, com o que ainda está livre #}
-  <section class="regua{{ ' negativo' if livre < 0 }}" aria-labelledby="titulo-livre">
-    <h2 id="titulo-livre" class="regua-rotulo">Livre até o salário</h2>
-    <p class="regua-valor">{{ formatar_saldo(livre) }}</p>
-    {% if livre > 0 %}
-      <p class="regua-detalhe">{{ formatar_reais(por_dia) }} por dia nos próximos {{ dias_restantes }} dia{{ "s" if dias_restantes > 1 }}</p>
-    {% elif livre < 0 %}
-      <p class="regua-detalhe">Os gastos até o dia {{ proximo.day }} já passaram do que você tem. Vale segurar o que der.</p>
-    {% else %}
-      <p class="regua-detalhe">Nada livre até o dia {{ proximo.day }} por enquanto.</p>
-    {% endif %}
-    <div class="regua-trilho" role="img"
-         aria-label="Hoje: {{ posicao|round|int }}% do caminho entre {{ ultimo.strftime('%d/%m') }} e {{ proximo.strftime('%d/%m') }}">
-      <span class="regua-feito" style="width: {{ posicao }}%"></span>
-      <span class="regua-hoje" style="left: {{ posicao }}%"></span>
-    </div>
-    <div class="regua-datas" aria-hidden="true">
-      <span>{{ ultimo.strftime('%d/%m') }}</span>
-      <span>{{ "Salário" if tem_salario else "Dia" }} {{ proximo.strftime('%d/%m') }}</span>
-    </div>
-    {% if not tem_salario %}
-      <p class="ajuda">Ao lançar o salário, marque "Repetir todo mês": a régua passa a ir de um pagamento até o outro.</p>
-    {% endif %}
+  {# A frase que responde a pergunta do mês: quanto sobra ou falta até o salário #}
+  <section class="manchete{{ ' negativo' if livre < 0 }}" aria-labelledby="frase-do-mes">
+    <h1 id="frase-do-mes" class="manchete-frase">
+      {%- if livre < 0 -%}
+        Faltam {{ reais_redondos(livre) }} para você chegar ao dia {{ proximo.day }}.
+      {%- else -%}
+        Sobram {{ reais_redondos(livre) }} até o dia {{ proximo.day }}.
+      {%- endif -%}
+    </h1>
+    <p class="manchete-detalhe">
+      {% if na_conta < 0 %}Sua conta está em {{ formatar_saldo(na_conta) }}{% else %}Você tem {{ reais_redondos(na_conta) }} na conta{% endif -%}
+      {%- if contas_ate > 0 %}{{ "," if entradas_ate > 0 else " e" }} {{ reais_redondos(contas_ate) }} em contas até {{ alvo }}{% endif -%}
+      {%- if entradas_ate > 0 %} e {{ reais_redondos(entradas_ate) }} para entrar{% endif %}.
+      {% if livre > 0 -%}
+        Dá {{ formatar_reais(por_dia) }} por dia nos próximos {{ dias_restantes }} dia{{ plural }}.
+      {%- elif livre < 0 -%}
+        Segure o que der nos próximos {{ dias_restantes }} dia{{ plural }}.
+      {%- endif %}
+    </p>
   </section>
 
-  <dl class="resumo-curto">
-    <div>
-      <dt>Saldo hoje</dt>
-      <dd{{ ' class=negativo' if saldo < 0 }}>{{ formatar_saldo(saldo) }}</dd>
-    </div>
-    <div>
-      <dt><a href="{{ url_for('cofrinho') }}">Guardado</a></dt>
-      <dd>{{ formatar_reais(guardado) }}</dd>
-    </div>
-  </dl>
+  {# O calendário até o salário: uma etiqueta por dia, com as contas de cada um #}
+  <section class="calendario" aria-labelledby="titulo-calendario">
+    <h2 id="titulo-calendario" class="calendario-cabeca">
+      <span class="calendario-numero">{{ dias_restantes }}</span>
+      <span class="calendario-rotulo">dia{{ plural }} até {{ alvo }}</span>
+    </h2>
 
-  {% if a_pagar %}
-    <section class="secao" aria-labelledby="titulo-pagar">
-      <div class="secao-cabeca">
-        <h2 id="titulo-pagar">Contas a pagar</h2>
-        {% if total_pendentes > a_pagar|length %}<a href="{{ url_for('pagar') }}">Ver todas ({{ total_pendentes }})</a>{% endif %}
-      </div>
-      <div class="grupo">
-        {% for item in a_pagar %}
-          <div class="linha linha-pagar{{ ' atrasada' if item.atrasado }}">
-            <a class="linha-texto" href="{{ url_for('editar', ident=item.ident, voltar='inicio') }}">
-              <span class="descricao">{{ item.l.descricao }}</span>
-              <span class="meta"><span class="vencimento">{{ quando_vence(item.l.data) }}</span></span>
-            </a>
-            <span class="valor">{{ formatar_reais(item.l.valor) }}</span>
-            <form method="post" action="{{ url_for('marcar_como_pago', ident=item.ident) }}">
-              {{ campo_csrf() }}
-              <input type="hidden" name="voltar" value="inicio">
-              <button class="botao-pequeno" type="submit">Paguei</button>
-            </form>
-          </div>
-        {% endfor %}
-      </div>
-    </section>
-  {% endif %}
+    <ol class="fita" aria-label="Dias de {{ ultimo.strftime('%d/%m') }} até {{ proximo.strftime('%d/%m') }}">
+      {% for d in dias %}
+        {% if d.passado %}
+          <li class="dia passado" title="{{ d.data.strftime('%d/%m') }}"><span class="dia-ponto"></span></li>
+        {% else %}
+          <li class="dia{{ ' hoje' if d.hoje }}{{ ' conta' if d.contas }}{{ ' salario' if d.salario }}"
+              title="{{ d.data.strftime('%d/%m') }}
+              {%- for p in d.contas %}{{ ' · ' if loop.first else ', ' }}{{ p.descricao }}: {{ formatar_reais(-p.valor) }}{% endfor %}
+              {%- for p in d.entradas %}, entra {{ p.descricao }}: {{ formatar_reais(p.valor) }}{% endfor %}">
+            <span class="dia-furo" aria-hidden="true"></span>
+            <span class="dia-letra" aria-hidden="true">{{ d.letra }}</span>
+            <span class="dia-numero">{{ d.data.day }}</span>
+            {% if d.hoje %}<span class="dia-nota">hoje</span>
+            {% elif d.salario %}<span class="dia-nota">{{ "salário" if tem_salario else "dia 1" }}</span>
+            {% elif d.contas %}<span class="dia-nota">{{ reais_redondos(d.total_contas)[3:] }}</span>{% endif %}
+          </li>
+        {% endif %}
+      {% endfor %}
+    </ol>
 
-  <section class="secao" aria-labelledby="titulo-recentes">
-    <div class="secao-cabeca">
-      <h2 id="titulo-recentes">Últimos lançamentos</h2>
-      <a href="{{ url_for('extrato') }}">Ver extrato</a>
-    </div>
-    {% if recentes %}
-      <div class="grupo">
-        {% for item in recentes %}{{ lancamento(item, "inicio") }}{% endfor %}
-      </div>
-    {% else %}
-      <p class="vazio">
-        {% if tem_lancamentos %}Nada lançado até hoje. Os agendados estão no extrato.
-        {% else %}Nenhum lançamento ainda. Toque em + para lançar o primeiro gasto ou o salário.{% endif %}
+    {% set vindo = proximas_contas %}
+    {% if vindo %}
+      <details class="previstos">
+        <summary>Ver as {{ vindo|length }} conta{{ "s" if vindo|length > 1 }} até {{ alvo }}</summary>
+        <ul>
+          {% for p in vindo %}
+            <li><span class="previsto-dia">{{ p.data.strftime('%d/%m') }}</span><span>{{ p.descricao }}</span><span class="valor">− {{ formatar_reais(-p.valor) }}</span></li>
+          {% endfor %}
+        </ul>
+      </details>
+    {% endif %}
+
+    {% if atrasadas > 0 or not tem_salario %}
+    <div class="calendario-pe">
+      <p>
+        {% if atrasadas > 0 %}<a href="{{ url_for('pagar') }}">Mais {{ reais_redondos(atrasadas) }} em contas atrasadas.</a>{% endif %}
       </p>
+      <p>
+        {% if salario_solto %}
+          O salário ainda não repete todo mês.
+          <a href="{{ url_for('editar', ident=salario_solto.id, voltar='inicio') }}">Tornar recorrente</a>
+        {% elif not tem_salario %}
+          Ao lançar o salário, marque "Repetir todo mês": o calendário passa a ir de um pagamento até o outro.
+        {% endif %}
+      </p>
+    </div>
     {% endif %}
   </section>
+
+  <div class="inicio-colunas">
+    <section class="secao" aria-labelledby="titulo-recentes">
+      <div class="secao-cabeca">
+        <h2 id="titulo-recentes">Últimos lançamentos</h2>
+        <a href="{{ url_for('extrato') }}">Ver extrato</a>
+      </div>
+      {% if recentes %}
+        <div class="grupo">
+          {% for item in recentes %}{{ lancamento(item, "inicio") }}{% endfor %}
+        </div>
+      {% else %}
+        <p class="vazio">
+          {% if tem_lancamentos %}Nada lançado até hoje. Os agendados estão no extrato.
+          {% else %}Nenhum lançamento ainda. Toque em + para lançar o primeiro gasto ou o salário.{% endif %}
+        </p>
+      {% endif %}
+    </section>
+
+    <aside class="inicio-lado">
+      <section class="cartao-cofrinho" aria-labelledby="titulo-cofrinho">
+        <h2 id="titulo-cofrinho">No cofrinho</h2>
+        <p class="cofrinho-valor">{{ formatar_reais(guardado) }}</p>
+        <p class="ajuda">
+          {% if livre < 0 and guardado >= -livre %}Dá para cobrir a diferença do mês, se precisar.
+          {% elif livre < 0 and guardado > 0 %}Cobre parte da diferença do mês, se precisar.
+          {% else %}Fica fora da conta do mês.{% endif %}
+          <a href="{{ url_for('cofrinho') }}">Abrir cofrinho</a>
+        </p>
+      </section>
+
+      {% if a_pagar %}
+        <section class="secao" aria-labelledby="titulo-pagar">
+          <div class="secao-cabeca">
+            <h2 id="titulo-pagar">Contas a pagar</h2>
+            {% if total_pendentes > a_pagar|length %}<a href="{{ url_for('pagar') }}">Ver todas ({{ total_pendentes }})</a>{% endif %}
+          </div>
+          <div class="grupo">
+            {% for item in a_pagar %}
+              <div class="linha linha-pagar{{ ' atrasada' if item.atrasado }}">
+                <a class="linha-texto" href="{{ url_for('editar', ident=item.ident, voltar='inicio') }}">
+                  <span class="descricao">{{ item.l.descricao }}</span>
+                  <span class="meta"><span class="vencimento">{{ quando_vence(item.l.data) }}</span></span>
+                </a>
+                <span class="valor">{{ formatar_reais(item.l.valor) }}</span>
+                <form method="post" action="{{ url_for('marcar_como_pago', ident=item.ident) }}">
+                  {{ campo_csrf() }}
+                  <input type="hidden" name="voltar" value="inicio">
+                  <button class="botao-pequeno" type="submit">Paguei</button>
+                </form>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+
+      <section class="secao" aria-labelledby="titulo-orcamentos">
+        <div class="secao-cabeca"><h2 id="titulo-orcamentos">Orçamentos</h2></div>
+        {% if orcamentos %}
+          <ul class="orcamentos-curtos">
+            {% for b in orcamentos %}
+              <li class="{{ b.situacao }}">
+                <span class="orcamento-nome">{{ b.nome }}</span>
+                <span class="orcamento-texto">{{ b.aviso or b.texto }}</span>
+                <span class="barra"><span class="preenchido" style="width: {{ b.largura }}%"></span></span>
+              </li>
+            {% endfor %}
+          </ul>
+          <a class="ajuda" href="{{ url_for('orcamentos') }}">Mudar limites</a>
+        {% else %}
+          <p class="ajuda">Nenhum limite definido para este mês. <a href="{{ url_for('orcamentos') }}">Criar orçamento</a></p>
+        {% endif %}
+      </section>
+    </aside>
+  </div>
 
 </div>
 {% endblock %}

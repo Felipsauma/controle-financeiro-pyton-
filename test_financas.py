@@ -842,6 +842,49 @@ class TesteReguaDoMes(unittest.TestCase):
         self.assertEqual(financas.livre_ate(dados, date(2027, 1, 5)), 2050.0)
 
 
+class TestePrevistosAteOSalario(unittest.TestCase):
+    """O que ainda vai cair até o salário, dia a dia, para o calendário do Início."""
+
+    def montar(self):
+        dados = dados_vazios()
+        salario = lancamento("receita", 3000.0, "2026-12-05", "Salário", "Salário")
+        aluguel = lancamento("despesa", 1500.0, "2026-11-20", "Aluguel", "Moradia")
+        dados["lancamentos"] += [
+            salario, aluguel,
+            lancamento("despesa", 40.0, "2026-12-08", "Mercado"),                  # já passou: não é previsto
+            dict(lancamento("despesa", 90.0, "2026-12-02", "Luz"), pendente=True),  # atrasada
+            dict(lancamento("despesa", 60.0, "2026-12-10", "Internet"), pendente=True),  # vence hoje
+            lancamento("despesa", 30.0, "2026-12-15", "Cinema"),                   # agendado
+            lancamento("receita", 200.0, "2026-12-18", "Freela"),                  # entrada agendada
+            lancamento("despesa", 99.0, "2027-01-05", "Depois do salário"),        # fica de fora
+        ]
+        criar_recorrente(dados, salario)
+        criar_recorrente(dados, aluguel)  # o de dezembro (dia 20) ainda não foi criado
+        return dados
+
+    def test_lista_o_que_vai_cair_com_data_e_sinal(self):
+        dados = self.montar()
+        previstos = financas.previstos_ate(dados, date(2027, 1, 5), date(2026, 12, 10))
+        self.assertEqual(
+            [(p["data"], p["descricao"], p["valor"], p["atrasado"]) for p in previstos],
+            [(date(2026, 12, 2), "Luz", -90.0, True),
+             (date(2026, 12, 10), "Internet", -60.0, False),
+             (date(2026, 12, 15), "Cinema", -30.0, False),
+             (date(2026, 12, 18), "Freela", 200.0, False),
+             (date(2026, 12, 20), "Aluguel", -1500.0, False)])
+
+    def test_bate_com_o_livre(self):
+        dados = self.montar()
+        financas.movimentar_cofrinho(dados, 100.0, data="2026-12-06")
+        hoje, ate = date(2026, 12, 10), date(2027, 1, 5)
+        na_conta = financas.calcular_saldo(dados["lancamentos"], ate=hoje) - financas.total_guardado(dados)
+        soma = sum(p["valor"] for p in financas.previstos_ate(dados, ate, hoje))
+        self.assertAlmostEqual(na_conta + soma, financas.livre_ate(dados, ate, hoje))
+
+    def test_sem_nada_previsto(self):
+        self.assertEqual(financas.previstos_ate(dados_vazios(), date(2027, 1, 1), date(2026, 12, 10)), [])
+
+
 class TesteImportarExtrato(unittest.TestCase):
     OFX = b"""OFXHEADER:100
 <OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>

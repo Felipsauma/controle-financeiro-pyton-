@@ -1,40 +1,46 @@
 /* Controle de Gastos
 
-   O visual é o de um app instalado no celular: a fonte do próprio aparelho,
-   um fundo neutro, listas agrupadas e uma cor só, o verde-garrafa, para o que
-   se pode tocar e para o dinheiro que entra.
+   Um app noturno: fundo roxo-escuro e três cores com função fixa, as mesmas
+   das etiquetas do calendário do Início:
+     - amarelo: hoje, o que se pode tocar (botões, abas) e o destaque;
+     - rosa: contas, atrasos, orçamento estourado e saldo negativo;
+     - menta: o salário e todo dinheiro que entra.
+   Despesa usa a cor do texto, com "−" na frente.
 
-   Regras do sistema (os valores ficam nos tokens abaixo, e nada fora deles):
-     - despesa usa a cor do texto, com "−" na frente; vermelho só em alerta
-       (atrasado, orçamento estourado, saldo negativo); ocre só em atenção;
-     - tamanhos de letra: 13, 15, 17, 22 e 34px; pesos 400, 600 e 700;
-     - espaços: 4, 8, 12, 16, 24, 32 e 48px;
-     - cantos: 8px (botões e campos), 14px (grupos) e redondo (o botão "+");
-     - sombra só na barra de abas e no botão "+".
+   Letras: a fonte do aparelho no texto e a Barlow Condensed (servida pelo
+   próprio app) nas frases grandes e nos números de destaque.
+   Espaços: 4, 8, 12, 16, 24, 32 e 48px. Cantos: 8px, 14px e redondo. */
 
-   A peça principal é a régua do mês, no Início: do último salário até o
-   próximo, com o que ainda está livre para gastar. */
+@font-face {
+  font-family: "Barlow Condensed";
+  src: url("fontes/BarlowCondensed-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
 
 :root {
-  --fundo: #F4F6F4;
-  --superficie: #FFFFFF;
-  --texto: #16201B;
-  --texto-suave: #5D6A64;
-  --linha: #DFE4E1;
-  --marca: #0B5D44;
-  --marca-texto: #FFFFFF;
-  --alerta: #B42318;
-  --atencao: #9A5B00;
+  --fundo: #1D1A2B;
+  --lateral: #1A1727;
+  --superficie: #27233A;
+  --etiqueta: #342F4A;
+  --texto: #F4F2FA;
+  --texto-suave: #A7A2BC;
+  --linha: #36314D;
+  --marca: #FFC94D;
+  --marca-texto: #1D1A2B;
+  --receita: #7EE0B5;
+  --conta: #FF6F91;
+  --alerta: #FF6F91;
+  --atencao: #FFC94D;
 
-  /* Cores das categorias, na ordem em que elas aparecem na lista (conferidas
-     para daltonismo e contraste). Da sétima em diante: cinza de "outras". */
-  --cat-1: #2a78d6;
-  --cat-2: #eb6834;
-  --cat-3: #1baf7a;
-  --cat-4: #eda100;
-  --cat-5: #e87ba4;
-  --cat-6: #6250d6;
-  --cat-outras: #8b958f;
+  /* Cores das categorias, só como marcas pequenas. Da sétima em diante: "outras". */
+  --cat-1: #5B9DF0;
+  --cat-2: #F08A4B;
+  --cat-3: #7EE0B5;
+  --cat-4: #FFC94D;
+  --cat-5: #FF6F91;
+  --cat-6: #A497F5;
+  --cat-outras: #7D7894;
 
   --t-13: 0.8125rem;
   --t-15: 0.9375rem;
@@ -53,35 +59,12 @@
   --canto: 8px;
   --canto-grupo: 14px;
 
-  --sombra: 0 1px 2px rgb(22 32 27 / 0.06), 0 4px 16px rgb(22 32 27 / 0.08);
+  --sombra: 0 1px 2px rgb(0 0 0 / 0.35), 0 6px 20px rgb(0 0 0 / 0.4);
   --fonte: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --fonte-titulo: "Barlow Condensed", "Bahnschrift SemiCondensed", "Arial Narrow", var(--fonte);
   --largura: 640px;
   --altura-abas: 64px;
-  color-scheme: light dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --fundo: #14181A;
-    --superficie: #1C2124;
-    --texto: #E8ECEA;
-    --texto-suave: #9AA6A0;
-    --linha: #2B3236;
-    --marca: #5FC79C;
-    --marca-texto: #0D1F18;
-    --alerta: #F27A6E;
-    --atencao: #E0A54A;
-
-    --cat-1: #3987e5;
-    --cat-2: #d95926;
-    --cat-3: #199e70;
-    --cat-4: #c98500;
-    --cat-5: #d55181;
-    --cat-6: #9085e9;
-    --cat-outras: #6f7a74;
-
-    --sombra: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 16px rgb(0 0 0 / 0.35);
-  }
+  color-scheme: dark;
 }
 
 /* ---------------- Base ---------------- */
@@ -105,7 +88,7 @@ body:has(.abas) { padding-bottom: calc(var(--altura-abas) + var(--e-32) + env(sa
 
 main { max-width: var(--largura); margin: 0 auto; padding: 0 var(--e-16); }
 
-a { color: var(--marca); text-underline-offset: 3px; text-decoration-thickness: 1px; }
+a { color: var(--texto); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 
 h1, h2, h3 { margin: 0; line-height: 1.25; }
 h1 { font-size: var(--t-17); font-weight: 600; }
@@ -122,7 +105,7 @@ p { margin: 0; }
 
 .suave { color: var(--texto-suave); }
 .pequeno { font-size: var(--t-13); }
-.receita { color: var(--marca); }
+.receita { color: var(--receita); }
 .despesa { color: var(--texto); }
 .negativo { color: var(--alerta); }
 
@@ -152,31 +135,95 @@ p { margin: 0; }
   text-decoration: none; white-space: nowrap;
 }
 
-/* ---------------- Régua do mês (Início) ---------------- */
+/* ---------------- Início: a frase do mês ---------------- */
 
-.regua { padding: var(--e-16) 0 var(--e-8); }
-.regua-rotulo { font-size: var(--t-15); font-weight: 400; color: var(--texto-suave); }
-.regua-valor { margin-top: var(--e-4); font-size: var(--t-34); font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
-.regua-detalhe { margin-top: var(--e-4); font-size: var(--t-15); color: var(--texto-suave); }
+.pagina-inicio .topo { display: flex; justify-content: space-between; gap: var(--e-12); padding: 0 var(--e-16); }
+.topo-data { font-size: var(--t-13); color: var(--texto-suave); }
+.topo .topo-lancar { display: none; }
 
-.regua-trilho {
-  position: relative; height: 10px; margin-top: var(--e-24);
-  border-radius: 999px; background: var(--linha);
+.manchete { padding: var(--e-8) 0 var(--e-24); }
+.manchete-frase {
+  max-width: 20ch;
+  font: 600 clamp(2.5rem, 1.6rem + 4vw, 4rem)/0.98 var(--fonte-titulo);
+  letter-spacing: -0.01em; text-wrap: balance;
 }
-.regua-feito { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--marca); }
-.regua-hoje {
-  position: absolute; top: 50%; width: 18px; height: 18px;
-  border: 3px solid var(--marca); border-radius: 50%; background: var(--superficie);
-  transform: translate(-50%, -50%);
+.manchete-detalhe { max-width: 52ch; margin-top: var(--e-12); font-size: var(--t-15); color: var(--texto-suave); }
+
+/* ---------------- Início: o calendário até o salário ----------------
+   Cada dia é uma etiqueta pendurada. As que importam sobem mais:
+   hoje (amarelo), dia com conta (rosa, com o valor) e o salário (menta).
+   Os dias que já passaram viram pontinhos. */
+
+.calendario { padding: var(--e-24) var(--e-16) var(--e-16); border-radius: var(--canto-grupo); background: var(--superficie); }
+.calendario-cabeca { display: flex; align-items: flex-end; gap: var(--e-12); }
+.calendario-numero { font: 600 4.5rem/0.8 var(--fonte-titulo); color: var(--marca); }
+.calendario-rotulo { max-width: 7.5em; font-size: var(--t-17); font-weight: 600; line-height: 1.15; }
+
+.fita {
+  display: flex; align-items: flex-end; gap: 4px;
+  margin: var(--e-24) calc(-1 * var(--e-16)) 0; padding: var(--e-8) var(--e-16) var(--e-12);
+  list-style: none; overflow-x: auto; scrollbar-width: thin;
 }
-.regua-datas {
-  display: flex; justify-content: space-between; margin-top: var(--e-8);
+.dia {
+  position: relative; flex: 1 0 26px; max-width: 44px; height: 64px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  padding: 0 0 6px; border-radius: 6px 6px 4px 4px;
+  background: var(--etiqueta); color: var(--texto-suave);
+}
+.dia-furo {
+  position: absolute; top: 6px; width: 5px; height: 5px; border-radius: 50%;
+  background: var(--superficie);
+}
+.dia-letra { font-size: 0.625rem; font-weight: 600; line-height: 1.6; }
+.dia-numero { font: 600 1.125rem/1 var(--fonte-titulo); color: var(--texto); }
+.dia-nota { margin-top: 4px; font-size: 0.625rem; font-weight: 700; line-height: 1; white-space: nowrap; }
+
+.dia.passado { flex: 0 0 8px; height: auto; padding: 0 0 10px; background: none; }
+.dia-ponto { width: 6px; height: 6px; border-radius: 50%; background: var(--etiqueta); }
+
+.dia.conta { height: 92px; flex-basis: 30px; background: var(--conta); }
+.dia.hoje, .dia.salario { height: 104px; flex-basis: 34px; }
+.dia.hoje { background: var(--marca); }
+.dia.salario { background: var(--receita); }
+.dia.hoje, .dia.conta, .dia.salario { color: var(--marca-texto); }
+.dia.hoje .dia-numero, .dia.conta .dia-numero, .dia.salario .dia-numero { font-size: 1.5rem; color: var(--marca-texto); }
+.dia.hoje .dia-furo, .dia.conta .dia-furo, .dia.salario .dia-furo { top: 8px; width: 7px; height: 7px; }
+
+.previstos { margin-top: var(--e-8); font-size: var(--t-15); }
+.previstos summary { cursor: pointer; color: var(--texto-suave); font-size: var(--t-13); }
+.previstos ul { margin: var(--e-8) 0 0; padding: 0; list-style: none; }
+.previstos li { display: flex; gap: var(--e-12); padding: 6px 0; border-top: 1px solid var(--linha); }
+.previstos li > span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.previsto-dia { flex: none; width: 3.25rem; color: var(--texto-suave); }
+
+.calendario-pe {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--e-8) var(--e-24);
+  margin-top: var(--e-12); padding-top: var(--e-12); border-top: 1px solid var(--linha);
   font-size: var(--t-13); color: var(--texto-suave);
 }
+.calendario-pe p:empty { display: none; }
+.calendario-pe a { color: var(--texto); }
 
-.regua.negativo .regua-valor { color: var(--alerta); }
-.regua.negativo .regua-feito { background: var(--alerta); }
-.regua.negativo .regua-hoje { border-color: var(--alerta); }
+/* ---------------- Início: lançamentos, cofrinho e orçamentos ---------------- */
+
+.cartao-cofrinho { margin-top: var(--e-32); padding: var(--e-16); border-radius: var(--canto-grupo); background: var(--superficie); }
+.cartao-cofrinho h2 { font-size: var(--t-13); font-weight: 400; color: var(--texto-suave); }
+.cofrinho-valor { margin-top: var(--e-4); font: 600 2.25rem/1 var(--fonte-titulo); white-space: nowrap; }
+
+.orcamentos-curtos { margin: 0; padding: 0; list-style: none; }
+.orcamentos-curtos li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--e-4) var(--e-8);
+  padding: var(--e-8) 0; font-size: var(--t-15);
+}
+.orcamento-texto { font-size: var(--t-13); color: var(--texto-suave); }
+.orcamentos-curtos .barra { grid-column: 1 / -1; height: 6px; border-radius: 999px; background: var(--etiqueta); }
+.orcamentos-curtos .preenchido { background: var(--receita); }
+.orcamentos-curtos .alerta .preenchido { background: var(--atencao); }
+.orcamentos-curtos .estourado .preenchido { background: var(--alerta); }
+.orcamentos-curtos .estourado .orcamento-texto { color: var(--alerta); }
+
+.botao.botao-claro { min-height: 40px; padding: 0 var(--e-16); background: var(--texto); color: var(--fundo); font-size: var(--t-15); }
+.botao.botao-claro:hover { background: color-mix(in srgb, var(--texto) 85%, var(--fundo)); }
 
 /* Dois números pequenos lado a lado: saldo e guardado */
 .resumo-curto, .cofrinho-numeros {
@@ -197,7 +244,7 @@ p { margin: 0; }
   display: flex; align-items: baseline; justify-content: space-between; gap: var(--e-12);
   margin-bottom: var(--e-8);
 }
-.secao-cabeca a { font-size: var(--t-15); font-weight: 600; text-decoration: none; white-space: nowrap; }
+.secao-cabeca a { font-size: var(--t-13); white-space: nowrap; }
 .bloco > h2 { margin-bottom: var(--e-8); }
 
 .grupo, .lista {
@@ -223,7 +270,7 @@ a.item:hover { background: color-mix(in srgb, var(--linha) 40%, var(--superficie
 }
 
 .valor { flex: none; font-weight: 600; white-space: nowrap; text-align: right; }
-.valor.receita { color: var(--marca); }
+.valor.receita { color: var(--receita); }
 .valor.despesa { color: var(--texto); }
 .item.futuro .descricao, .item.pendente .descricao { color: var(--texto-suave); }
 .item > form, .linha > form, .conta-a-pagar > form { flex: none; }
@@ -302,13 +349,13 @@ a.item:hover { background: color-mix(in srgb, var(--linha) 40%, var(--superficie
 .categoria-linha.estourado .aviso-orcamento { color: var(--alerta); }
 .variacao { font-weight: 600; white-space: nowrap; }
 .variacao.subiu { color: var(--atencao); }
-.variacao.caiu { color: var(--marca); }
+.variacao.caiu { color: var(--receita); }
 .categorias .vazio { margin: var(--e-8) 0; }
 
 /* Gráfico dos últimos 6 meses */
 .legenda { display: flex; gap: var(--e-12); font-size: var(--t-13); color: var(--texto-suave); }
 .ponto { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
-.ponto.receita { background: var(--marca); }
+.ponto.receita { background: var(--receita); }
 .ponto.despesa { background: var(--texto-suave); }
 
 .grafico {
@@ -323,7 +370,7 @@ a.item:hover { background: color-mix(in srgb, var(--linha) 40%, var(--superficie
 .coluna:hover { background: var(--fundo); }
 .barras { display: flex; align-items: flex-end; justify-content: center; gap: 3px; }
 .b { width: 10px; min-height: 2px; border-radius: 3px 3px 0 0; }
-.b.receita { background: var(--marca); }
+.b.receita { background: var(--receita); }
 .b.despesa { background: var(--texto-suave); }
 .rotulo-mes { text-align: center; font-size: var(--t-13); }
 .coluna.destaque .rotulo-mes { color: var(--texto); font-weight: 600; }
@@ -345,7 +392,7 @@ a.item:hover { background: color-mix(in srgb, var(--linha) 40%, var(--superficie
 .botao.secundario:hover, .botao-pequeno.secundario:hover { background: var(--fundo); }
 .botao.perigo { background: transparent; color: var(--alerta); box-shadow: inset 0 0 0 1px currentColor; }
 .botao.perigo:hover { background: color-mix(in srgb, var(--alerta) 8%, transparent); }
-.botao.receita { background: var(--marca); color: var(--marca-texto); }
+.botao.receita { background: var(--receita); color: var(--marca-texto); }
 .botao-largo { display: flex; width: 100%; margin-top: var(--e-16); }
 
 .botao-texto {
@@ -416,7 +463,7 @@ input[type="file"] { padding: var(--e-12); }
   display: grid; place-items: center; min-height: 40px; border-radius: 6px;
   font-size: var(--t-15); font-weight: 600; color: var(--texto-suave); cursor: pointer;
 }
-.tipos input:checked + label { background: var(--superficie); color: var(--texto); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+.tipos input:checked + label { background: var(--texto); color: var(--fundo); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
 .tipos input:focus-visible + label { outline: 2px solid var(--marca); }
 
 /* O valor: grande, primeiro, como num app de banco */
@@ -432,7 +479,7 @@ input[type="file"] { padding: var(--e-12); }
 }
 .valor-grande:focus { outline: none; }
 .painel .valor-grande { background: transparent; }
-.formulario:has(#tipo-receita:checked) .valor-grande { color: var(--marca); }
+.formulario:has(#tipo-receita:checked) .valor-grande { color: var(--receita); }
 
 /* Categorias como botões */
 .chips { display: flex; flex-wrap: wrap; gap: var(--e-8); margin: var(--e-24) 0 0; padding: 0; border: 0; min-width: 0; }
@@ -468,7 +515,7 @@ input[type="file"] { padding: var(--e-12); }
   border-radius: var(--canto); background: var(--superficie); box-shadow: inset 4px 0 0 var(--texto-suave);
   font-size: var(--t-15);
 }
-.aviso-ok { box-shadow: inset 4px 0 0 var(--marca); }
+.aviso-ok { box-shadow: inset 4px 0 0 var(--receita); }
 .aviso-erro { box-shadow: inset 4px 0 0 var(--alerta); }
 .aviso-aviso { box-shadow: inset 4px 0 0 var(--atencao); }
 .aviso-com-botao { display: flex; align-items: center; justify-content: space-between; gap: var(--e-12); }
@@ -577,26 +624,45 @@ input[type="file"] { padding: var(--e-12); }
     position: fixed; inset: 0 auto 0 0; z-index: 6;
     display: flex; flex-direction: column; gap: var(--e-16);
     width: 240px; padding: var(--e-16) var(--e-12);
-    overflow-y: auto; background: var(--superficie); border-right: 1px solid var(--linha);
+    overflow-y: auto; background: var(--lateral); border-right: 1px solid var(--linha);
   }
   .marca {
     display: flex; align-items: center; gap: var(--e-8); padding: var(--e-8);
-    color: var(--texto); font-weight: 700; text-decoration: none;
+    color: var(--texto); font-weight: 700; font-size: var(--t-17); text-decoration: none;
   }
   .marca img { border-radius: var(--canto); }
   .botao-lancar { min-height: 44px; }
   .lateral-grupo { display: flex; flex-direction: column; gap: 2px; }
   .lateral-grupo + .lateral-grupo { padding-top: var(--e-12); border-top: 1px solid var(--linha); }
   .lateral-item {
-    display: block; padding: var(--e-8) var(--e-12); border-radius: var(--canto);
+    position: relative; display: flex; align-items: center; gap: var(--e-8);
+    padding: 6px var(--e-12) 6px var(--e-24); border-radius: var(--canto);
     font-size: var(--t-15); color: var(--texto); text-decoration: none;
   }
   .lateral-item:hover { background: var(--fundo); }
-  .lateral-item.ativo { background: color-mix(in srgb, var(--marca) 12%, transparent); color: var(--marca); font-weight: 600; }
+  .lateral-item.ativo { font-weight: 600; }
+  .lateral-item.ativo::before {
+    content: ""; position: absolute; left: var(--e-8); width: 6px; height: 6px; border-radius: 50%; background: var(--marca);
+  }
+  .lateral-grupo + .lateral-grupo { border-top: 0; }
+  .contador {
+    margin-left: auto; min-width: 20px; padding: 0 6px; border-radius: 999px;
+    background: var(--conta); color: var(--marca-texto); font-size: 0.6875rem; font-weight: 700; line-height: 18px; text-align: center;
+  }
   .lateral-sair { margin-top: auto; }
 
   .topo { padding-top: var(--e-12); }
   .topo h1 { font-size: var(--t-22); font-weight: 700; }
+
+  .pagina-inicio main, .pagina-inicio .topo { max-width: 1040px; padding-left: var(--e-32); padding-right: var(--e-32); }
+  .pagina-inicio .topo { padding-top: var(--e-24); }
+  .topo .topo-lancar { display: inline-flex; }
+  .pagina-inicio .botao-lancar { display: none; }
+  .lateral-sair .botao-texto { color: var(--texto-suave); }
+  .manchete { padding: var(--e-32) 0; }
+  .calendario { padding: var(--e-24); }
+  .fita { margin-left: calc(-1 * var(--e-24)); margin-right: calc(-1 * var(--e-24)); padding-left: var(--e-24); padding-right: var(--e-24); }
+  .inicio-colunas { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 var(--e-48); align-items: start; }
 }
 
 /* Extrato no computador largo: lista à esquerda, categorias e gráfico à direita */

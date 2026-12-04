@@ -1104,6 +1104,29 @@ def livre_ate(dados, ate, hoje=None):
     return (centavos - _centavos(total_guardado(dados))) / 100
 
 
+def previstos_ate(dados, ate, hoje=None):
+    """O que ainda vai mexer no saldo antes da data 'ate', para o calendário:
+    as contas a pagar (até as atrasadas), os agendados e os recorrentes que
+    ainda vão cair. Cada item: {data, descricao, valor (com sinal), atrasado}.
+    O saldo de hoje menos o guardado, mais a soma destes valores, é o livre_ate."""
+    hoje = hoje or date.today()
+    previstos = []
+    for l in dados["lancamentos"]:
+        if l["data"] >= ate.isoformat():
+            continue
+        if esta_pendente(l) or eh_futuro(l, hoje):
+            previstos.append({"data": date.fromisoformat(l["data"]), "descricao": l["descricao"],
+                              "valor": valor_com_sinal(l), "atrasado": esta_atrasado(l, hoje)})
+    for r in dados["recorrentes"]:
+        mes = somar_meses(r["ultimo_mes"], 1)
+        while data_no_mes(mes, r["dia"]) < ate:
+            if data_no_mes(mes, r["dia"]) > hoje:  # os de até hoje já foram criados
+                previstos.append({"data": data_no_mes(mes, r["dia"]), "descricao": r["descricao"],
+                                  "valor": valor_com_sinal(r), "atrasado": False})
+            mes = somar_meses(mes, 1)
+    return sorted(previstos, key=lambda p: p["data"])
+
+
 # ----------------------------------------------------------------------
 # Importar o extrato do banco (OFX ou CSV)
 # ----------------------------------------------------------------------

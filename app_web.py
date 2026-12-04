@@ -93,6 +93,8 @@ from financas import (
     ler_extrato,
     limite_disponivel,
     livre_ate,
+    NOMES_MESES,
+    previstos_ate,
     manter_extras,
     marcar_pago,
     mes_atual,
@@ -157,6 +159,8 @@ ARQUIVO_CONFIG = Path(__file__).parent / "config-web.json"
 CORES_CATEGORIAS = 6
 
 DIAS_DA_SEMANA = ["seg", "ter", "qua", "qui", "sex", "sáb", "dom"]
+LETRAS_DA_SEMANA = ["S", "T", "Q", "Q", "S", "S", "D"]
+NOMES_DOS_DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"]
 
 # Contas a pagar que aparecem na página inicial: as atrasadas e as que vencem em até 7 dias
 DIAS_PARA_AVISAR = 7
@@ -228,6 +232,16 @@ def rotulo_dia(iso):
     if diferenca == -1:
         return "Amanhã"
     return f"{DIAS_DA_SEMANA[dia.weekday()]}, {formatar_data(iso)}"
+
+
+def reais_redondos(valor):
+    """1994.3 -> 'R$ 1.994' (sem sinal e sem centavos, para as frases do Início)."""
+    return f"R$ {round(abs(valor)):,}".replace(",", ".")  # espaço que não quebra
+
+
+def data_por_extenso(dia):
+    """date(2026, 12, 4) -> 'Sexta, 4 de dezembro'."""
+    return f"{NOMES_DOS_DIAS[dia.weekday()]}, {dia.day} de {NOMES_MESES[dia.month - 1].lower()}"
 
 
 def quando_vence(iso):
@@ -389,17 +403,19 @@ def _png(largura, altura, pixel):
 
 
 def desenhar_icone(tamanho=180):
-    """Fundo verde-garrafa (a cor da marca) com três barras cor de papel subindo.
-    O iPhone arredonda os cantos sozinho."""
-    verde, papel = (11, 93, 68), (244, 246, 244)
-    barras = [(0.22, 0.36, 0.56), (0.43, 0.57, 0.40), (0.64, 0.78, 0.24)]  # (esquerda, direita, topo)
+    """Fundo roxo-escuro com três etiquetas do calendário do Início: hoje (amarelo),
+    uma conta (rosa) e o salário (menta). O iPhone arredonda os cantos sozinho."""
+    fundo = (29, 26, 43)
+    barras = [(0.22, 0.36, 0.40, (255, 201, 77)),   # (esquerda, direita, topo, cor)
+              (0.43, 0.57, 0.52, (255, 111, 145)),
+              (0.64, 0.78, 0.24, (126, 224, 181))]
 
     def pixel(x, y):
         fx, fy = x / tamanho, y / tamanho
-        for esquerda, direita, topo in barras:
+        for esquerda, direita, topo, cor in barras:
             if esquerda <= fx < direita and topo <= fy < 0.78:
-                return papel
-        return verde
+                return cor
+        return fundo
 
     return _png(tamanho, tamanho, pixel)
 
@@ -643,13 +659,34 @@ def criar_app(senha, arquivo=None, chave=None):
         hoje = date.today()
         lancamentos = dados["lancamentos"]
 
-        # Régua do mês: do último salário até o próximo, com o que ainda está livre
+        # Até o salário: quanto sobra (ou falta), o que já está na conta e o que ainda vai cair
         proximo = proximo_salario(dados, hoje)
         ultimo = ultimo_salario(dados, hoje)
         livre = livre_ate(dados, proximo, hoje)
+        guardado = total_guardado(dados)
+        previstos = previstos_ate(dados, proximo, hoje)
         dias_restantes = max((proximo - hoje).days, 1)
-        dias_no_periodo = max((proximo - ultimo).days, 1)
-        posicao = min(max((hoje - ultimo).days / dias_no_periodo * 100, 0), 100)
+
+        # O calendário: um dia por etiqueta, do último salário até o próximo
+        dias = []
+        dia = ultimo
+        while dia <= proximo:
+            do_dia = [p for p in previstos if p["data"] == dia and not p["atrasado"]]
+            contas = [p for p in do_dia if p["valor"] < 0]
+            dias.append({
+                "data": dia, "letra": LETRAS_DA_SEMANA[dia.weekday()],
+                "passado": dia < hoje, "hoje": dia == hoje, "salario": dia == proximo,
+                "contas": contas, "total_contas": -sum(p["valor"] for p in contas),
+                "entradas": [p for p in do_dia if p["valor"] > 0],
+            })
+            dia += timedelta(days=1)
+
+        # Salário lançado sem "Repetir todo mês": dá para ligar o calendário a ele
+        salario_solto = None
+        if dia_do_salario(dados) is None:
+            salarios = [l for l in lancamentos if l["tipo"] == "receita" and l["categoria"] == "Salário"]
+            if salarios:
+                salario_solto = max(salarios, key=lambda l: l["data"])
 
         # Contas a pagar: as atrasadas e as que vencem nos próximos dias
         limite_aviso = (hoje + timedelta(days=DIAS_PARA_AVISAR)).isoformat()
@@ -658,18 +695,26 @@ def criar_app(senha, arquivo=None, chave=None):
 
         # Os últimos lançamentos até hoje (os agendados ficam no Extrato)
         recentes = [par for par in filtrar(lancamentos) if not eh_futuro(par[1], hoje)][:5]
+        do_mes = [l for _, l in filtrar(lancamentos, mes=mes_atual(hoje))]
 
         return render_template(
             "inicio.html",
+            hoje=hoje,
             livre=livre,
             por_dia=livre / dias_restantes,
             dias_restantes=dias_restantes,
             proximo=proximo,
             ultimo=ultimo,
             tem_salario=dia_do_salario(dados) is not None,
-            posicao=round(posicao, 1),
-            saldo=calcular_saldo(lancamentos, ate=hoje),
-            guardado=total_guardado(dados),
+            salario_solto=salario_solto,
+            dias=dias,
+            proximas_contas=[p for p in previstos if p["valor"] < 0 and not p["atrasado"]],
+            na_conta=calcular_saldo(lancamentos, ate=hoje) - guardado,
+            contas_ate=-sum(p["valor"] for p in previstos if p["valor"] < 0),
+            entradas_ate=sum(p["valor"] for p in previstos if p["valor"] > 0),
+            atrasadas=-sum(p["valor"] for p in previstos if p["atrasado"] and p["valor"] < 0),
+            guardado=guardado,
+            orcamentos=[b for b in barras_das_categorias(dados, do_mes, mes_atual(hoje)) if b["situacao"] != "sem"],
             a_pagar=itens_da_lista(dados, a_pagar[:5]),
             total_pendentes=len(pendentes),
             recentes=itens_da_lista(dados, recentes),
@@ -838,6 +883,8 @@ def criar_app(senha, arquivo=None, chave=None):
             lista[next(i for i, x in enumerate(lista) if x is antigo)] = lancamento
             if recorrente and request.form.get("proximos"):
                 atualizar_recorrente(recorrente, lancamento)
+            elif not recorrente and not lancamento.get("parcela") and request.form.get("repetir"):
+                criar_recorrente(dados, lancamento)  # passa a repetir todo mês a partir deste
             if salvar(dados):
                 flash("Lançamento atualizado.", "ok")
         return redirect(destino_de_volta(lancamento["data"]))
@@ -1252,7 +1299,7 @@ def criar_app(senha, arquivo=None, chave=None):
     def manifesto():
         return app.response_class(json.dumps({
             "name": "Controle de Gastos", "short_name": "Gastos", "start_url": "/",
-            "display": "standalone", "background_color": "#F4F6F4", "theme_color": "#0B5D44",
+            "display": "standalone", "background_color": "#1D1A2B", "theme_color": "#1D1A2B",
             "icons": [{"src": "/icone.png", "sizes": "180x180", "type": "image/png"}],
         }), mimetype="application/manifest+json")
 
@@ -1267,7 +1314,8 @@ def criar_app(senha, arquivo=None, chave=None):
                 "formatar_data": formatar_data, "formatar_mes": formatar_mes,
                 "formatar_mes_curto": formatar_mes_curto, "rotulo_dia": rotulo_dia,
                 "formatar_variacao": formatar_variacao, "quando_vence": quando_vence,
-                "formatar_numero": formatar_numero,
+                "formatar_numero": formatar_numero, "reais_redondos": reais_redondos,
+                "data_por_extenso": data_por_extenso,
         "campo_csrf": lambda: Markup('<input type="hidden" name="csrf" value="{}">').format(token_csrf())}
 
     return app

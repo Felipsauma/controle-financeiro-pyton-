@@ -68,3 +68,18 @@ Depois de salvar, editar ou remover: volta para o Extrato do mês quando a pesso
 
 Lançamento em 1 toque com sugestões, metas na régua e o planejamento detalhado do salário
 (etapa 3).
+
+## Revisão (04/12): calendário e paleta noturna
+
+A pedido, o Início segue a imagem de referência que a pessoa mandou:
+
+- **Paleta única, escura:** fundo `#1D1A2B`, superfície `#27233A`, texto `#F4F2FA`.
+  Amarelo `#FFC94D` para hoje e para o que se toca; rosa `#FF6F91` para contas e alertas;
+  menta `#7EE0B5` para o salário e o dinheiro que entra. Substitui a tabela de tokens acima.
+- **Títulos** em Barlow Condensed (licença OFL, servida de `static/fontes/`, sem fonte externa).
+- **Frase do mês:** "Sobram R$ X até o dia D." ou "Faltam R$ X para você chegar ao dia D.",
+  com o saldo na conta, as contas e as entradas até lá.
+- **Calendário:** uma etiqueta por dia, do último salário até o próximo. Hoje em amarelo,
+  dia com conta em rosa (com o valor), salário em menta; dias passados viram pontos.
+  `previstos_ate()` em `financas.py` lista o que ainda vai cair; a soma bate com `livre_ate()`.
+- **Salário sem repetir:** o link "Tornar recorrente" abre a edição, que agora aceita "Repetir todo mês".

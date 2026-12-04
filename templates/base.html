@@ -6,9 +6,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Gastos">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="theme-color" content="#F4F6F4" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#14181A" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#1D1A2B">
   <meta name="format-detection" content="telephone=no">
   <link rel="icon" href="{{ url_for('icone') }}">
   <link rel="apple-touch-icon" href="{{ url_for('icone') }}">
@@ -30,20 +29,20 @@
     {# Menu lateral: só aparece em telas de computador #}
     <nav class="lateral" aria-label="Menu">
       <a class="marca" href="{{ url_for('inicio') }}">
-        <img src="{{ url_for('icone') }}" alt="" width="28" height="28">
-        <span>Gastos</span>
+        gastos
       </a>
       <a class="botao botao-lancar" href="{{ url_for('novo') }}">Novo lançamento</a>
       {% set menu = [
         [("inicio", "Início"), ("extrato", "Extrato"), ("pagar", "Contas a pagar")],
         [("cofrinho", "Cofrinho"), ("metas", "Metas"), ("orcamentos", "Orçamentos"), ("recorrentes", "Recorrentes")],
-        [("contas", "Contas e cartões"), ("categorias", "Categorias"), ("importar", "Importar extrato"), ("mais", "Mais")],
+        [("contas", "Contas e cartões"), ("categorias", "Categorias"), ("importar", "Importar extrato"), ("mais", "Ajustes")],
       ] %}
       {% for grupo in menu %}
         <div class="lateral-grupo">
           {% for destino, nome in grupo %}
             {% set ativo = request.endpoint == destino or (destino == 'contas' and request.endpoint == 'conta') %}
-            <a class="lateral-item{{ ' ativo' if ativo }}" href="{{ url_for(destino) }}"{{ ' aria-current="page"'|safe if ativo }}>{{ nome }}</a>
+            <a class="lateral-item{{ ' ativo' if ativo }}" href="{{ url_for(destino) }}"{{ ' aria-current="page"'|safe if ativo }}>{{ nome }}
+              {%- if destino == "pagar" and total_pendentes %} <span class="contador">{{ total_pendentes }}</span>{% endif %}</a>
           {% endfor %}
         </div>
       {% endfor %}
