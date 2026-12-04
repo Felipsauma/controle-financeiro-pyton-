@@ -814,6 +814,20 @@ class TesteReguaDoMes(unittest.TestCase):
         self.assertEqual(financas.proximo_salario(dados, date(2027, 2, 10)), date(2027, 2, 28))
         self.assertEqual(financas.ultimo_salario(dados, date(2027, 2, 10)), date(2027, 1, 31))
 
+    def test_livre_desconta_contas_recorrentes_que_ainda_vao_cair(self):
+        dados = dados_vazios()
+        salario = lancamento("receita", 3000.0, "2026-12-05", "Salário", "Salário")
+        aluguel = lancamento("despesa", 1500.0, "2026-11-20", "Aluguel", "Moradia")
+        dados["lancamentos"] += [salario, aluguel]
+        criar_recorrente(dados, salario)
+        criar_recorrente(dados, aluguel)  # o de dezembro (dia 20) ainda não foi criado
+        hoje = date(2026, 12, 10)
+        # 3000 de salário − 1500 do aluguel de novembro − 1500 do aluguel do dia 20
+        self.assertEqual(financas.livre_ate(dados, date(2027, 1, 5), hoje), 0.0)
+        # Depois que o aluguel de dezembro é criado, ele não conta duas vezes
+        financas.gerar_recorrentes(dados, hoje=date(2026, 12, 21))
+        self.assertEqual(financas.livre_ate(dados, date(2027, 1, 5), date(2026, 12, 21)), 0.0)
+
     def test_livre_ate(self):
         dados = dados_vazios()
         dados["lancamentos"] += [

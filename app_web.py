@@ -75,6 +75,7 @@ from financas import (
     criar_recorrente,
     data_no_mes,
     definir_icone,
+    dia_do_salario,
     desfazer_movimento,
     eh_futuro,
     esta_atrasado,
@@ -645,7 +646,7 @@ def criar_app(senha, arquivo=None, chave=None):
         # Régua do mês: do último salário até o próximo, com o que ainda está livre
         proximo = proximo_salario(dados, hoje)
         ultimo = ultimo_salario(dados, hoje)
-        livre = livre_ate(dados, proximo)
+        livre = livre_ate(dados, proximo, hoje)
         dias_restantes = max((proximo - hoje).days, 1)
         dias_no_periodo = max((proximo - ultimo).days, 1)
         posicao = min(max((hoje - ultimo).days / dias_no_periodo * 100, 0), 100)
@@ -665,6 +666,7 @@ def criar_app(senha, arquivo=None, chave=None):
             dias_restantes=dias_restantes,
             proximo=proximo,
             ultimo=ultimo,
+            tem_salario=dia_do_salario(dados) is not None,
             posicao=round(posicao, 1),
             saldo=calcular_saldo(lancamentos, ate=hoje),
             guardado=total_guardado(dados),

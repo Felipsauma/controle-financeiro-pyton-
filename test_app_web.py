@@ -309,6 +309,13 @@ class TesteSite(unittest.TestCase):
         self.assertNotIn("Gasto 2<", pagina)
         self.assertIn('href="/extrato"', pagina)
 
+    def test_comeco_sem_dados_nao_mostra_alerta(self):
+        self.entrar()
+        pagina = self.cliente.get("/").get_data(as_text=True)
+        self.assertNotIn("passaram do que você tem", pagina)
+        self.assertNotIn("Salário ", pagina)  # sem salário cadastrado, a data não é chamada de salário
+        self.assertIn("Repetir todo mês", pagina)  # explica como ligar a régua ao salário
+
     def test_livre_negativo_aparece_em_alerta(self):
         self.entrar()
         self.adicionar(valor="500", data=date.today().isoformat())

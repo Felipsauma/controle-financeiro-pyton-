@@ -1061,7 +1061,7 @@ def movimentos_do_cofrinho(dados):
 # Régua do mês: quanto ainda dá para gastar até o próximo salário
 # ----------------------------------------------------------------------
 
-def _dia_do_salario(dados):
+def dia_do_salario(dados):
     """Dia do mês em que o salário cai: o do recorrente de receita da categoria
     "Salário" (o de maior valor, se houver mais de um). None se não houver."""
     salarios = [r for r in dados["recorrentes"] if r["tipo"] == "receita" and r["categoria"] == "Salário"]
@@ -1074,7 +1074,7 @@ def proximo_salario(dados, hoje=None):
     """A data do próximo salário, depois de hoje (o de hoje já entrou).
     Sem salário recorrente, vale o dia 1º do mês seguinte."""
     hoje = hoje or date.today()
-    dia = _dia_do_salario(dados)
+    dia = dia_do_salario(dados)
     if dia is None:
         return data_no_mes(somar_meses(mes_atual(hoje), 1), 1)
     neste_mes = data_no_mes(mes_atual(hoje), dia)
@@ -1084,15 +1084,24 @@ def proximo_salario(dados, hoje=None):
 def ultimo_salario(dados, hoje=None):
     """A data do salário anterior ao próximo (o começo da régua)."""
     proximo = proximo_salario(dados, hoje)
-    return data_no_mes(somar_meses(proximo.isoformat()[:7], -1), _dia_do_salario(dados) or 1)
+    return data_no_mes(somar_meses(proximo.isoformat()[:7], -1), dia_do_salario(dados) or 1)
 
 
-def livre_ate(dados, ate):
+def livre_ate(dados, ate, hoje=None):
     """Quanto sobra para gastar até a data 'ate': o saldo de tudo que acontece
-    antes dela (contando as contas a pagar e os agendados) menos o que está
-    guardado no cofrinho e nas metas."""
+    antes dela (contando as contas a pagar e os agendados), mais os recorrentes
+    que ainda vão cair até lá (o aluguel do dia 20, por exemplo, que só é
+    criado quando o dia chega), menos o que está guardado no cofrinho e nas metas."""
+    hoje = hoje or date.today()
     antes = [l for l in dados["lancamentos"] if l["data"] < ate.isoformat()]
-    return (_centavos(calcular_saldo(antes)) - _centavos(total_guardado(dados))) / 100
+    centavos = _centavos(calcular_saldo(antes))
+    for r in dados["recorrentes"]:
+        mes = somar_meses(r["ultimo_mes"], 1)
+        while data_no_mes(mes, r["dia"]) < ate:
+            if data_no_mes(mes, r["dia"]) > hoje:  # os de até hoje já foram criados
+                centavos += _centavos(valor_com_sinal(r))
+            mes = somar_meses(mes, 1)
+    return (centavos - _centavos(total_guardado(dados))) / 100
 
 
 # ----------------------------------------------------------------------

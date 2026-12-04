@@ -17,18 +17,23 @@
     <p class="regua-valor">{{ formatar_saldo(livre) }}</p>
     {% if livre > 0 %}
       <p class="regua-detalhe">{{ formatar_reais(por_dia) }} por dia nos próximos {{ dias_restantes }} dia{{ "s" if dias_restantes > 1 }}</p>
-    {% else %}
+    {% elif livre < 0 %}
       <p class="regua-detalhe">Os gastos até o dia {{ proximo.day }} já passaram do que você tem. Vale segurar o que der.</p>
+    {% else %}
+      <p class="regua-detalhe">Nada livre até o dia {{ proximo.day }} por enquanto.</p>
     {% endif %}
     <div class="regua-trilho" role="img"
-         aria-label="Hoje: {{ posicao|round|int }}% do caminho entre o salário de {{ ultimo.strftime('%d/%m') }} e o de {{ proximo.strftime('%d/%m') }}">
+         aria-label="Hoje: {{ posicao|round|int }}% do caminho entre {{ ultimo.strftime('%d/%m') }} e {{ proximo.strftime('%d/%m') }}">
       <span class="regua-feito" style="width: {{ posicao }}%"></span>
       <span class="regua-hoje" style="left: {{ posicao }}%"></span>
     </div>
     <div class="regua-datas" aria-hidden="true">
       <span>{{ ultimo.strftime('%d/%m') }}</span>
-      <span>Salário {{ proximo.strftime('%d/%m') }}</span>
+      <span>{{ "Salário" if tem_salario else "Dia" }} {{ proximo.strftime('%d/%m') }}</span>
     </div>
+    {% if not tem_salario %}
+      <p class="ajuda">Ao lançar o salário, marque "Repetir todo mês": a régua passa a ir de um pagamento até o outro.</p>
+    {% endif %}
   </section>
 
   <dl class="resumo-curto">
