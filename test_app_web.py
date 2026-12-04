@@ -22,13 +22,12 @@ except ImportError:
 
 from app_web import (
     carregar_config,
-    chave_do_lancamento,
     criar_app,
     resumo_da_senha,
     salvar_config,
     senha_confere,
 )
-from financas import mes_atual, somar_meses
+from financas import carregar_dados, mes_atual, somar_meses
 
 SENHA = "segredo"
 RESUMO = resumo_da_senha(SENHA)  # calculado uma vez só: o scrypt é lento de propósito
@@ -37,7 +36,7 @@ RESUMO = resumo_da_senha(SENHA)  # calculado uma vez só: o scrypt é lento de p
 class TesteSite(unittest.TestCase):
     def setUp(self):
         self.pasta = tempfile.TemporaryDirectory()
-        self.arquivo = Path(self.pasta.name) / "gastos.json"
+        self.arquivo = Path(self.pasta.name) / "gastos.db"
         app = criar_app(RESUMO, self.arquivo)
         app.config["TESTING"] = True
         self.cliente = app.test_client()
@@ -49,10 +48,11 @@ class TesteSite(unittest.TestCase):
         self.cliente.post("/entrar", data={"senha": SENHA})
 
     def dados(self):
-        return json.loads(self.arquivo.read_text(encoding="utf-8"))
+        return carregar_dados(self.arquivo)
 
     def escrever(self, conteudo):
-        self.arquivo.write_text(json.dumps(conteudo), encoding="utf-8")
+        """Escreve um gastos.json da versão antiga: o app migra na próxima página."""
+        self.arquivo.with_suffix(".json").write_text(json.dumps(conteudo), encoding="utf-8")
 
     def adicionar(self, **campos):
         formulario = {"tipo": "despesa", "valor": "25,90", "descricao": "Almoço",
@@ -162,28 +162,29 @@ class TesteSite(unittest.TestCase):
         self.entrar()
         self.adicionar()
         antigo = self.dados()["lancamentos"][0]
-        self.cliente.post("/editar/0", data={
-            "c": chave_do_lancamento(antigo), "tipo": "despesa", "valor": "30",
+        self.cliente.post(f"/editar/{antigo['id']}", data={
+            "tipo": "despesa", "valor": "30",
             "descricao": "Jantar", "categoria_despesa": "Alimentação", "data": antigo["data"]})
         novo = self.dados()["lancamentos"][0]
-        self.assertEqual((novo["descricao"], novo["valor"]), ("Jantar", 30.0))
+        self.assertEqual((novo["descricao"], novo["valor"], novo["id"]), ("Jantar", 30.0, antigo["id"]))
 
-    def test_editar_algo_que_mudou_em_outro_lugar_nao_altera_nada(self):
+    def test_editar_id_que_nao_existe(self):
         self.entrar()
         self.adicionar()
-        resposta = self.cliente.post("/editar/0", data={
-            "c": "impressao-velha", "tipo": "despesa", "valor": "30",
+        resposta = self.cliente.post("/editar/999", data={
+            "tipo": "despesa", "valor": "30",
             "descricao": "Jantar", "categoria_despesa": "Alimentação"}, follow_redirects=True)
         self.assertIn("mudou ou foi removido", resposta.get_data(as_text=True))
         self.assertEqual(self.dados()["lancamentos"][0]["descricao"], "Almoço")
+        self.assertEqual(self.cliente.get("/editar/999", follow_redirects=True).status_code, 200)
 
     def test_editar_recorrente_aplica_aos_proximos_meses_so_se_pedir(self):
         self.entrar()
         self.adicionar(descricao="Aluguel", valor="1000", categoria_despesa="Moradia", repetir="on")
         for proximos, esperado in [("", 1000.0), ("on", 1200.0)]:
             l = self.dados()["lancamentos"][0]
-            self.cliente.post("/editar/0", data={
-                "c": chave_do_lancamento(l), "tipo": "despesa", "valor": "1200", "descricao": "Aluguel",
+            self.cliente.post(f"/editar/{l['id']}", data={
+                "tipo": "despesa", "valor": "1200", "descricao": "Aluguel",
                 "categoria_despesa": "Moradia", "data": l["data"], "proximos": proximos})
             self.assertEqual(self.dados()["recorrentes"][0]["valor"], esperado)
 
@@ -191,10 +192,48 @@ class TesteSite(unittest.TestCase):
         self.entrar()
         self.adicionar(descricao="Academia", categoria_despesa="Saúde", repetir="on")
         l = self.dados()["lancamentos"][0]
-        self.cliente.post("/remover/0", data={"c": chave_do_lancamento(l), "parar": "on"})
+        self.cliente.post(f"/remover/{l['id']}", data={"parar": "on"})
         dados = self.dados()
         self.assertEqual(dados["lancamentos"], [])
         self.assertEqual(dados["recorrentes"], [])
+
+    def test_remover_parcela_e_as_seguintes(self):
+        self.entrar()
+        self.adicionar(descricao="Sofá", valor="300", parcelas="3")
+        segunda = self.dados()["lancamentos"][1]
+        self.cliente.post(f"/remover/{segunda['id']}", data={"seguintes": "on"})
+        self.assertEqual([l["parcela"] for l in self.dados()["lancamentos"]], ["1/3"])
+
+    def test_desfazer_mantem_o_mesmo_id(self):
+        self.entrar()
+        self.adicionar(descricao="Cinema", categoria_despesa="Lazer")
+        l = self.dados()["lancamentos"][0]
+        resposta = self.cliente.post(f"/remover/{l['id']}", follow_redirects=True)
+        self.assertIn("Desfazer", resposta.get_data(as_text=True))
+        self.assertEqual(self.dados()["lancamentos"], [])
+        self.cliente.post("/desfazer")
+        self.assertEqual(self.dados()["lancamentos"], [l])  # mesmo id: o link antigo volta a valer
+        self.cliente.post("/desfazer")  # a segunda vez não duplica
+        self.assertEqual(len(self.dados()["lancamentos"]), 1)
+        self.assertEqual(self.cliente.get(f"/editar/{l['id']}").status_code, 200)
+
+    def test_conta_a_pagar_e_paguei(self):
+        self.entrar()
+        self.adicionar(descricao="Luz", valor="150", pendente="on")
+        pagina = self.cliente.get("/").get_data(as_text=True)
+        self.assertIn("Contas a pagar", pagina)
+        self.assertIn("Paguei", pagina)
+        l = self.dados()["lancamentos"][0]
+        self.assertTrue(l["pendente"])
+        self.assertIn(f'/pagar/{l["id"]}', pagina)
+        self.cliente.post(f"/pagar/{l['id']}")
+        self.assertNotIn("pendente", self.dados()["lancamentos"][0])
+
+    def test_links_da_lista_usam_o_id(self):
+        self.entrar()
+        self.adicionar()
+        l = self.dados()["lancamentos"][0]
+        self.assertIn(f'/editar/{l["id"]}', self.cliente.get("/").get_data(as_text=True))
 
     def test_busca(self):
         self.entrar()
@@ -269,36 +308,6 @@ class TesteSite(unittest.TestCase):
         resposta = self.adicionar(parcelas="3", repetir="on")
         self.assertIn("não pode também se repetir", resposta.get_data(as_text=True))
         self.assertFalse(self.arquivo.exists())
-
-    def test_remover_parcela_e_as_seguintes(self):
-        self.entrar()
-        self.adicionar(descricao="Sofá", valor="300", parcelas="3")
-        segunda = self.dados()["lancamentos"][1]
-        self.cliente.post("/remover/1", data={"c": chave_do_lancamento(segunda), "seguintes": "on"})
-        self.assertEqual([l["parcela"] for l in self.dados()["lancamentos"]], ["1/3"])
-
-    def test_desfazer_remocao(self):
-        self.entrar()
-        self.adicionar(descricao="Cinema", categoria_despesa="Lazer")
-        l = self.dados()["lancamentos"][0]
-        resposta = self.cliente.post("/remover/0", data={"c": chave_do_lancamento(l)}, follow_redirects=True)
-        self.assertIn("Desfazer", resposta.get_data(as_text=True))
-        self.assertEqual(self.dados()["lancamentos"], [])
-        self.cliente.post("/desfazer")
-        self.assertEqual(self.dados()["lancamentos"], [l])
-        self.cliente.post("/desfazer")  # a segunda vez não duplica
-        self.assertEqual(len(self.dados()["lancamentos"]), 1)
-
-    def test_conta_a_pagar_e_paguei(self):
-        self.entrar()
-        self.adicionar(descricao="Luz", valor="150", pendente="on")
-        pagina = self.cliente.get("/").get_data(as_text=True)
-        self.assertIn("Contas a pagar", pagina)
-        self.assertIn("Paguei", pagina)
-        l = self.dados()["lancamentos"][0]
-        self.assertTrue(l["pendente"])
-        self.cliente.post("/pagar/0", data={"c": chave_do_lancamento(l)})
-        self.assertNotIn("pendente", self.dados()["lancamentos"][0])
 
     def test_cartao_e_fatura(self):
         self.entrar()
@@ -401,10 +410,10 @@ class TesteSite(unittest.TestCase):
         self.entrar()
         pagina = self.cliente.get("/").get_data(as_text=True)
         self.assertIn("Nada foi apagado", pagina)
-        self.assertEqual(len(list(Path(self.pasta.name).glob("gastos-corrompido-*.json"))), 1)
+        self.assertEqual(len(list(Path(self.pasta.name).glob("gastos-corrompido-*.db"))), 1)
         # Na próxima página o aviso não se repete nem cria outro backup
         self.assertNotIn("Nada foi apagado", self.cliente.get("/").get_data(as_text=True))
-        self.assertEqual(len(list(Path(self.pasta.name).glob("gastos-corrompido-*.json"))), 1)
+        self.assertEqual(len(list(Path(self.pasta.name).glob("gastos-corrompido-*.db"))), 1)
 
     def test_recorrentes_vencidos_sao_criados_ao_abrir(self):
         self.escrever({"lancamentos": [], "recorrentes": [{

@@ -231,13 +231,12 @@
           {% for item in a_pagar %}
             <div class="conta-a-pagar{{ ' atrasada' if item.atrasado }}">
               {{ data_livro(item.l.data) }}
-              <a class="item-texto" href="{{ url_for('editar', indice=item.indice, c=item.chave, voltar=aqui) }}">
+              <a class="item-texto" href="{{ url_for('editar', ident=item.ident, voltar=aqui) }}">
                 <span class="descricao">{{ item.l.descricao }}</span>
                 <span class="meta"><span class="vencimento">{{ quando_vence(item.l.data) }}</span>{{ categoria(item.l.categoria, item.cor) }}</span>
               </a>
               <span class="valor despesa">{{ formatar_reais(item.l.valor) }}</span>
-              <form method="post" action="{{ url_for('marcar_como_pago', indice=item.indice) }}">
-                <input type="hidden" name="c" value="{{ item.chave }}">
+              <form method="post" action="{{ url_for('marcar_como_pago', ident=item.ident) }}">
                 <input type="hidden" name="voltar" value="{{ aqui }}">
                 <button class="botao-pequeno" type="submit">Paguei</button>
               </form>

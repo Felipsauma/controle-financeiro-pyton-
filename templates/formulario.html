@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "_macros.html" import topo with context %}
-{% set editando = indice is not none %}
+{% set editando = ident is not none %}
 
 {% block titulo %}{{ "Editar lançamento" if editando else "Novo lançamento" }}{% endblock %}
 
@@ -12,8 +12,7 @@
   {% if erro %}<div class="aviso aviso-erro" role="alert">{{ erro }}</div>{% endif %}
 
   <form class="formulario" method="post"
-        action="{{ url_for('salvar_edicao', indice=indice) if editando else url_for('criar') }}">
-    <input type="hidden" name="c" value="{{ chave or '' }}">
+        action="{{ url_for('salvar_edicao', ident=ident) if editando else url_for('criar') }}">
     <input type="hidden" name="voltar" value="{{ voltar }}">
 
     <div class="tipos">
@@ -100,8 +99,7 @@
   </form>
 
   {% if editando %}
-    <form class="remover" method="post" action="{{ url_for('remover', indice=indice) }}">
-      <input type="hidden" name="c" value="{{ chave }}">
+    <form class="remover" method="post" action="{{ url_for('remover', ident=ident) }}">
       <input type="hidden" name="voltar" value="{{ voltar }}">
       {% if recorrente %}
         <label class="opcao"><input type="checkbox" name="parar"> <span>Parar de criá-lo nos próximos meses</span></label>

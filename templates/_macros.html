@@ -31,7 +31,7 @@
 {# Uma linha da lista de lançamentos #}
 {% macro lancamento(item, voltar, mostrar_data=true) -%}
   <a class="item{{ ' futuro' if item.futuro }}{{ ' pendente' if item.pendente }}"
-     href="{{ url_for('editar', indice=item.indice, c=item.chave, voltar=voltar) }}">
+     href="{{ url_for('editar', ident=item.ident, voltar=voltar) }}">
     {{ data_livro(item.l.data, mostrar_data) }}
     <span class="item-texto">
       <span class="descricao">{{ item.l.descricao }}</span>

@@ -220,17 +220,6 @@ def quando_vence(iso):
     return f"vence em {formatar_data(iso)}"
 
 
-def chave_do_lancamento(lancamento):
-    """Uma "impressão digital" do lançamento.
-
-    A página manda a posição do lançamento na lista junto com a impressão
-    digital dele. Se a lista mudou nesse meio-tempo (a versão de janela
-    removeu algo, por exemplo), ela não bate e nada é editado por engano.
-    """
-    texto = json.dumps(lancamento, sort_keys=True, ensure_ascii=False)
-    return hashlib.sha256(texto.encode()).hexdigest()[:16]
-
-
 _FORMATO_MES = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 
 
@@ -422,7 +411,7 @@ def desenhar_guilhoche(largura=400, altura=220):
 # ----------------------------------------------------------------------
 
 def criar_app(senha, arquivo=None, chave=None):
-    """Cria o site. 'arquivo' é o JSON dos dados (os testes usam um temporário).
+    """Cria o site. 'arquivo' é o banco de dados (os testes usam um temporário).
 
     'senha' pode ser o texto da senha ou o resumo guardado (resumo_da_senha).
     'chave' assina o cookie de quem entrou: se for a mesma da última vez, o
@@ -451,8 +440,7 @@ def criar_app(senha, arquivo=None, chave=None):
             salvar_dados(dados, arquivo)
             return True
         except DadosAlteradosPorFora:
-            flash("Os dados foram alterados por outro programa neste mesmo instante "
-                  "(a versão de janela ou de terminal está aberta?). Nada foi salvo: "
+            flash("Os dados foram alterados em outra página neste mesmo instante. Nada foi salvo: "
                   "confira a lista e tente de novo.", "erro")
         except OSError as erro:
             flash(f"Não foi possível salvar os dados: {erro}", "erro")
@@ -460,11 +448,8 @@ def criar_app(senha, arquivo=None, chave=None):
 
     @contextmanager
     def dados_do_arquivo():
-        """Carrega os dados do arquivo e cria os lançamentos recorrentes que venceram.
-
-        Os dados são lidos de novo a cada pedido, então o que a versão de janela
-        ou de terminal salvou aparece aqui. A trava fica presa até o fim do bloco.
-        """
+        """Carrega os dados do banco e cria os lançamentos recorrentes que venceram.
+        A trava fica presa até o fim do bloco."""
         with trava:
             try:
                 dados = carregar_dados(arquivo)
@@ -492,11 +477,11 @@ def criar_app(senha, arquivo=None, chave=None):
         with dados_do_arquivo() as dados:
             return dados
 
-    def achar_lancamento(dados, indice):
-        """O lançamento que a página pediu, ou None (com aviso) se a lista mudou."""
-        lista = dados["lancamentos"]
-        if 0 <= indice < len(lista) and chave_do_lancamento(lista[indice]) == request.values.get("c"):
-            return lista[indice]
+    def achar_lancamento(dados, ident):
+        """O lançamento com este id, ou None (com aviso) se ele não existe mais."""
+        for l in dados["lancamentos"]:
+            if l.get("id") == ident:
+                return l
         flash("Esse lançamento mudou ou foi removido em outro lugar. Confira a lista e tente de novo.",
               "erro")
         return None
@@ -513,12 +498,12 @@ def criar_app(senha, arquivo=None, chave=None):
         """Prepara os lançamentos para as listas das páginas (ícone, cor, conta...)."""
         categorias = {tipo: categorias_do_tipo(dados, tipo) for tipo in TIPOS}
         contas = {c["id"]: c["nome"] for c in dados["contas"]}
-        return [{"indice": i, "chave": chave_do_lancamento(l), "l": l,
+        return [{"ident": l.get("id", 0), "l": l,
                  "futuro": eh_futuro(l), "pendente": esta_pendente(l), "atrasado": esta_atrasado(l),
                  "icone": icone_da_categoria(dados, l["categoria"]),
                  "cor": cor_da_categoria(l["categoria"], categorias[l["tipo"]]),
                  "conta": contas.get(l.get("conta"))}
-                for i, l in pares]
+                for _, l in pares]
 
     # ---------------- Senha ----------------
 
@@ -658,12 +643,12 @@ def criar_app(senha, arquivo=None, chave=None):
             raise ValueError(f"O número de parcelas precisa ser de 1 a {MAXIMO_PARCELAS}.")
         return int(texto)
 
-    def mostrar_formulario(dados, campos, indice=None, lancamento=None, erro=None):
+    def mostrar_formulario(dados, campos, ident=None, lancamento=None, erro=None):
         categorias = {tipo: [(c, icone_da_categoria(dados, c)) for c in categorias_do_tipo(dados, tipo)]
                       for tipo in TIPOS}
         return render_template(
             "formulario.html", campos=campos, categorias=categorias, contas=dados["contas"],
-            indice=indice, chave=request.values.get("c"),
+            ident=ident,
             recorrente=lancamento is not None and recorrente_do_lancamento(dados, lancamento) is not None,
             parcela=lancamento.get("parcela") if lancamento else None,
             voltar=request.values.get("voltar", ""), erro=erro, maximo_parcelas=MAXIMO_PARCELAS)
@@ -700,49 +685,49 @@ def criar_app(senha, arquivo=None, chave=None):
                     flash(f"{tipo} adicionada: {lancamento['descricao']}.", "ok")
         return redirect(url_for("inicio", mes=voltar_para(lancamento["data"])))
 
-    @app.get("/editar/<int:indice>")
-    def editar(indice):
+    @app.get("/editar/<int:ident>")
+    def editar(ident):
         dados = ler_dados()
-        l = achar_lancamento(dados, indice)
+        l = achar_lancamento(dados, ident)
         if l is None:
             return redirect(url_for("inicio", mes=voltar_para()))
         campos = {"tipo": l["tipo"], "descricao": l["descricao"], "valor": formatar_numero(l["valor"]),
                   "data": l["data"], "categoria": l["categoria"], "conta": l.get("conta", ""),
                   "pendente": esta_pendente(l)}
-        return mostrar_formulario(dados, campos, indice=indice, lancamento=l)
+        return mostrar_formulario(dados, campos, ident=ident, lancamento=l)
 
-    @app.post("/editar/<int:indice>")
-    def salvar_edicao(indice):
+    @app.post("/editar/<int:ident>")
+    def salvar_edicao(ident):
         with dados_do_arquivo() as dados:
-            antigo = achar_lancamento(dados, indice)
+            antigo = achar_lancamento(dados, ident)
             if antigo is None:
                 return redirect(url_for("inicio", mes=voltar_para()))
             recorrente = recorrente_do_lancamento(dados, antigo)
             try:
                 lancamento = ler_formulario(dados)
             except ValueError as erro:
-                return mostrar_formulario(dados, campos_do_pedido(), indice=indice, lancamento=antigo,
+                return mostrar_formulario(dados, campos_do_pedido(), ident=ident, lancamento=antigo,
                                           erro=str(erro))
-            manter_extras(antigo, lancamento, CAMPOS_DE_LIGACAO)
-            dados["lancamentos"][indice] = lancamento
+            manter_extras(antigo, lancamento, ("id",) + CAMPOS_DE_LIGACAO)
+            lista = dados["lancamentos"]
+            lista[next(i for i, x in enumerate(lista) if x is antigo)] = lancamento
             if recorrente and request.form.get("proximos"):
                 atualizar_recorrente(recorrente, lancamento)
             if salvar(dados):
                 flash("Lançamento atualizado.", "ok")
         return redirect(url_for("inicio", mes=voltar_para(lancamento["data"])))
 
-    @app.post("/remover/<int:indice>")
-    def remover(indice):
+    @app.post("/remover/<int:ident>")
+    def remover(ident):
         with dados_do_arquivo() as dados:
-            l = achar_lancamento(dados, indice)
+            l = achar_lancamento(dados, ident)
             if l is not None:
                 if l.get("compra") and request.form.get("seguintes"):
-                    pares = parcelas_seguintes(dados, l)
+                    removidos = [item for _, item in parcelas_seguintes(dados, l)]
                 else:
-                    pares = [(indice, l)]
-                removidos = [item for _, item in pares]
-                for posicao in sorted((i for i, _ in pares), reverse=True):
-                    dados["lancamentos"].pop(posicao)
+                    removidos = [l]
+                ids = {item["id"] for item in removidos}
+                dados["lancamentos"][:] = [x for x in dados["lancamentos"] if x.get("id") not in ids]
 
                 parado = None
                 recorrente = recorrente_do_lancamento(dados, l)
@@ -774,9 +759,9 @@ def criar_app(senha, arquivo=None, chave=None):
             flash("Não há nada para desfazer.", "info")
             return redirect(url_for("inicio", mes=voltar_para()))
         with dados_do_arquivo() as dados:
-            existentes = {chave_do_lancamento(l) for l in dados["lancamentos"]}
+            existentes = {l.get("id") for l in dados["lancamentos"]}
             for l in guardado["lancamentos"]:
-                if chave_do_lancamento(l) not in existentes:
+                if l.get("id") not in existentes:
                     dados["lancamentos"].append(l)
             r = guardado.get("recorrente")
             if r and all(x["id"] != r["id"] for x in dados["recorrentes"]):
@@ -792,10 +777,10 @@ def criar_app(senha, arquivo=None, chave=None):
         dados = ler_dados()
         return render_template("pagar.html", itens=itens_da_lista(dados, contas_a_pagar(dados["lancamentos"])))
 
-    @app.post("/pagar/<int:indice>")
-    def marcar_como_pago(indice):
+    @app.post("/pagar/<int:ident>")
+    def marcar_como_pago(ident):
         with dados_do_arquivo() as dados:
-            l = achar_lancamento(dados, indice)
+            l = achar_lancamento(dados, ident)
             if l is not None:
                 marcar_pago(l)
                 if salvar(dados):
