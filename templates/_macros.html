@@ -53,3 +53,19 @@
     {% endfor %}
   </div>
 {%- endmacro %}
+
+{# Topo das telas com título grande: voltar à esquerda e, no computador, o botão de lançar #}
+{% macro topo_tela(destino, texto="Início", so_computador=false) -%}
+  <a class="voltar{{ ' so-computador' if so_computador }}" href="{{ destino }}">‹ {{ texto }}</a>
+  <a class="botao botao-claro topo-lancar" href="{{ url_for('novo') }}">Novo lançamento</a>
+{%- endmacro %}
+
+{# Lista do Extrato: um título por dia ("5 de dezembro, sábado") e as linhas embaixo #}
+{% macro lista_com_dias(itens, voltar) -%}
+  <div class="lista-dias">
+    {% for item in itens %}
+      {% if loop.changed(item.l.data) %}<h3 class="dia-titulo">{{ dia_por_extenso(item.l.data) }}</h3>{% endif %}
+      {{ lancamento(item, voltar, false) }}
+    {% endfor %}
+  </div>
+{%- endmacro %}

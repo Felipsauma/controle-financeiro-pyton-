@@ -1,34 +1,80 @@
 {% extends "base.html" %}
-{% from "_macros.html" import topo, data_livro, categoria with context %}
+{% from "_macros.html" import topo_tela, categoria with context %}
+{% set MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"] %}
 
 {% block titulo %}Contas a pagar{% endblock %}
-{% block topo %}{{ topo("Contas a pagar", url_for('inicio'), "Início") }}{% endblock %}
+{% block classe %}pagina-tela{% endblock %}
+{% block topo %}{{ topo_tela(url_for('inicio')) }}{% endblock %}
+
+{# A data num quadradinho: o dia grande e o mês embaixo #}
+{% macro quadro_data(iso) -%}
+  <time class="quadro-data" datetime="{{ iso }}"><b>{{ iso[8:10]|int }}</b>{{ MESES_CURTOS[iso[5:7]|int - 1] }}</time>
+{%- endmacro %}
 
 {% block conteudo %}
-  <p class="introducao">
-    Despesas lançadas com "Ainda não paguei". Elas só entram no saldo atual quando você toca em Paguei,
-    e a data passa a ser a do pagamento.
-  </p>
-  {% if itens %}
-    <div class="lista livro">
-      {% for item in itens %}
-        <div class="conta-a-pagar{{ ' atrasada' if item.atrasado }}">
-          {{ data_livro(item.l.data) }}
-          <a class="item-texto" href="{{ url_for('editar', ident=item.ident, voltar=item.l.data[:7]) }}">
-            <span class="descricao">{{ item.l.descricao }}</span>
-            <span class="meta"><span class="vencimento">{{ quando_vence(item.l.data) }}</span>{{ categoria(item.l.categoria, item.cor) }}</span>
-          </a>
-          <span class="valor despesa">{{ formatar_reais(item.l.valor) }}</span>
-          <form method="post" action="{{ url_for('marcar_como_pago', ident=item.ident) }}">
-            {{ campo_csrf() }}
-            <input type="hidden" name="de" value="pagar">
-            <button class="botao-pequeno" type="submit">Paguei</button>
-          </form>
+<h1 class="titulo-tela">Contas a pagar</h1>
+<p class="tela-detalhe tela-detalhe-grande">
+  {% if itens %}{{ itens|length }} conta{{ "s" if itens|length > 1 }} esperando pagamento, somando {{ formatar_reais(total_itens) }}.
+  {% else %}Nada esperando pagamento.{% endif %}{% if agendados %} Os agendados somam {{ formatar_reais(total_agendados) }} e saem sozinhos.{% endif %}
+</p>
+
+<div class="tela-colunas">
+  <div>
+    <section class="secao" aria-labelledby="titulo-esperando">
+      <h2 id="titulo-esperando" class="titulo-secao">Esperando pagamento</h2>
+      {% if itens %}
+        <div class="lista-simples">
+          {% for item in itens %}
+            <div class="linha-conta{{ ' atrasada' if item.atrasado }}">
+              {{ quadro_data(item.l.data) }}
+              <a class="item-texto" href="{{ url_for('editar', ident=item.ident, voltar=item.l.data[:7]) }}">
+                <span class="descricao">{{ item.l.descricao }}</span>
+                <span class="meta"><span class="vencimento">{{ quando_vence(item.l.data) }}</span>{% if item.conta %}<span>no {{ item.conta }}</span>{% endif %}</span>
+              </a>
+              <span class="valor despesa">− {{ formatar_numero(item.l.valor) }}</span>
+              <form method="post" action="{{ url_for('marcar_como_pago', ident=item.ident) }}">
+                {{ campo_csrf() }}
+                <input type="hidden" name="de" value="pagar">
+                <button class="botao-pequeno" type="submit">Paguei</button>
+              </form>
+            </div>
+          {% endfor %}
         </div>
-      {% endfor %}
-    </div>
-  {% else %}
-    <p class="vazio">Nenhuma conta esperando pagamento.</p>
-  {% endif %}
-  <a class="botao secundario botao-largo" href="{{ url_for('novo', tipo='despesa', pendente='1') }}">Lançar uma conta a pagar</a>
+        <a class="botao botao-contorno lancar-conta" href="{{ url_for('novo', tipo='despesa', pendente='1') }}">Lançar conta a pagar</a>
+      {% else %}
+        <div class="linha-vazia">
+          <p>Nenhuma conta esperando pagamento.</p>
+          <a class="botao botao-claro" href="{{ url_for('novo', tipo='despesa', pendente='1') }}">Lançar conta a pagar</a>
+        </div>
+      {% endif %}
+    </section>
+
+    {% if agendados %}
+      <section class="secao" aria-labelledby="titulo-agendados">
+        <h2 id="titulo-agendados" class="titulo-secao">Agendados <span class="titulo-ajuda">Saem do saldo sozinhos, no dia marcado.</span></h2>
+        <div class="lista-simples">
+          {% for item in agendados %}
+            <a class="linha-conta" href="{{ url_for('editar', ident=item.ident, voltar=item.l.data[:7]) }}">
+              {{ quadro_data(item.l.data) }}
+              <span class="item-texto">
+                <span class="descricao">{{ item.l.descricao }}</span>
+                <span class="meta">{{ daqui_a(item.l.data) }}{% if item.conta %}, no {{ item.conta }}{% endif %}</span>
+              </span>
+              <span class="valor despesa">− {{ formatar_numero(item.l.valor) }}</span>
+              <span class="etiqueta">agendado</span>
+            </a>
+          {% endfor %}
+        </div>
+      </section>
+    {% endif %}
+  </div>
+
+  <aside class="painel como-funciona" aria-labelledby="titulo-como">
+    <h2 id="titulo-como">Como funciona</h2>
+    <ol>
+      <li>Ao lançar uma despesa, marque <b>Ainda não paguei</b>. Ela aparece aqui e ainda não sai do saldo.</li>
+      <li>Quando pagar, toque em <b>Paguei</b>. Ela sai do saldo com a data do pagamento.</li>
+    </ol>
+  </aside>
+</div>
 {% endblock %}

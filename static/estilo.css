@@ -535,9 +535,6 @@ input[type="file"] { padding: var(--e-12); }
 
 /* ---------------- Cofrinho, metas, contas ---------------- */
 
-.moeda { padding: var(--e-16) 0 0; }
-.moeda-rotulo { font-size: var(--t-15); font-weight: 400; color: var(--texto-suave); }
-.moeda-valor { margin-top: var(--e-4); font-size: var(--t-34); font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; }
 .cofrinho-botoes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-8); margin-top: var(--e-16); }
 .cofrinho-historico { margin-top: var(--e-32); }
 .cofrinho-historico > h2 { margin-bottom: var(--e-8); }
@@ -608,6 +605,99 @@ input[type="file"] { padding: var(--e-12); }
 .nota-entrar img { width: 64px; height: 64px; border-radius: var(--canto-grupo); }
 .entrar > .botao { margin-top: var(--e-24); }
 
+/* ---------------- Telas com título grande: Extrato, Cofrinho e Contas a pagar ---------------- */
+
+.pagina-tela .topo { display: flex; justify-content: space-between; align-items: center; gap: var(--e-12); padding: 0 var(--e-16); }
+.pagina-tela .topo:has(.so-computador) { display: none; }
+.pagina-tela .voltar { padding: var(--e-8) 0; font-size: var(--t-15); font-weight: 400; color: var(--texto-suave); }
+
+.titulo-tela { margin-top: var(--e-8); font: 600 clamp(2.75rem, 1.8rem + 4vw, 4.5rem)/0.95 var(--fonte-titulo); letter-spacing: -0.01em; }
+.titulo-suave { font-size: clamp(2rem, 1.5rem + 2vw, 3rem); color: var(--texto-suave); }
+.titulo-ano { color: var(--texto-suave); }
+.tela-detalhe { max-width: 56ch; margin-top: var(--e-12); font-size: var(--t-13); color: var(--texto-suave); }
+.tela-detalhe-grande { font-size: var(--t-17); }
+.tela-detalhe:empty { display: none; }
+
+.titulo-secao {
+  padding-bottom: var(--e-12); border-bottom: 1px solid var(--linha);
+  font-size: var(--t-17); font-weight: 600;
+}
+.titulo-ajuda { display: block; margin-top: var(--e-4); font-size: var(--t-13); font-weight: 400; color: var(--texto-suave); }
+.tela-colunas { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--e-32); }
+
+.botao.botao-contorno { background: transparent; color: var(--texto); box-shadow: inset 0 0 0 1px var(--texto-suave); }
+.botao.botao-contorno:hover { background: var(--superficie); }
+
+/* Lista sem cartão: linhas separadas por traço */
+.lista-simples > * + * { border-top: 1px solid var(--linha); }
+.linha-simples { display: flex; align-items: center; gap: var(--e-16); min-height: 56px; }
+.linha-simples .descricao { flex: 1; min-width: 0; font-weight: 600; }
+.botao-apagar { color: var(--texto-suave); }
+
+/* Cofrinho */
+.cofrinho-cabeca { padding: var(--e-8) 0 var(--e-24); border-bottom: 1px solid var(--linha); }
+.cofrinho-total {
+  margin-top: var(--e-4); color: var(--receita); white-space: nowrap;
+  font: 600 clamp(3.5rem, 1.2rem + 9vw, 8.5rem)/0.9 var(--fonte-titulo); letter-spacing: -0.01em;
+}
+.pagina-tela .cofrinho-numeros { display: flex; flex-wrap: wrap; gap: var(--e-16) var(--e-32); margin-top: var(--e-24); }
+.pagina-tela .cofrinho-numeros > div { padding: 0; background: none; }
+.pagina-tela .cofrinho-numeros dd a { color: var(--texto); }
+.cofrinho .tela-colunas { margin-top: var(--e-32); }
+.cofrinho .painel { margin-top: 0; padding: var(--e-24); }
+.campo-quanto { margin-top: var(--e-16); }
+.campo-quanto + .valor-campo { margin-top: var(--e-4); }
+.cofrinho .valor-grande { font: 600 3rem/1 var(--fonte-titulo); }
+.cofrinho-historico { margin-top: 0; }
+
+/* Contas a pagar */
+.linha-conta { display: flex; align-items: center; gap: var(--e-16); padding: var(--e-12) 0; color: inherit; text-decoration: none; }
+.linha-conta > form { flex: none; }
+.quadro-data {
+  flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 52px; height: 56px; border-radius: var(--canto); background: var(--etiqueta);
+  font-size: var(--t-13); color: var(--texto-suave); line-height: 1.1;
+}
+.quadro-data b { font: 600 1.75rem/1 var(--fonte-titulo); color: var(--texto); }
+.atrasada .quadro-data { background: color-mix(in srgb, var(--conta) 30%, var(--etiqueta)); }
+.linha-vazia { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-16); padding: var(--e-24) 0; }
+.lancar-conta { margin-top: var(--e-16); }
+@media (max-width: 599px) { .linha-conta .etiqueta { display: none; } }
+.cofrinho-botoes .botao { font-size: var(--t-15); }
+.como-funciona { align-self: start; }
+.como-funciona ol { margin: var(--e-8) 0 0; padding-left: var(--e-24); font-size: var(--t-15); color: var(--texto-suave); }
+.como-funciona li + li { margin-top: var(--e-8); }
+.como-funciona b { color: var(--texto); }
+
+/* Extrato */
+.pagina-tela .extrato-resumo { margin-top: 0; padding: 0; background: none; }
+.titulo-mes { display: flex; align-items: center; gap: var(--e-8); }
+.titulo-mes .seta { color: var(--texto-suave); }
+.numeros-grandes { display: flex; flex-wrap: wrap; gap: var(--e-16) 0; margin: var(--e-16) 0 0; }
+.numeros-grandes > div { padding-right: var(--e-24); margin-right: var(--e-24); border-right: 1px solid var(--linha); }
+.numeros-grandes > div:last-child { padding-right: 0; margin-right: 0; border-right: 0; }
+.numeros-grandes dt { font-size: var(--t-13); color: var(--texto-suave); }
+.numeros-grandes dd { margin: 0; font: 600 clamp(2rem, 1.4rem + 2.5vw, 3rem)/1 var(--fonte-titulo); white-space: nowrap; }
+.extrato-lista .busca .campo { margin-top: 0; }
+.lista-dias .data { display: none; }
+.dia-titulo {
+  padding: var(--e-16) 0 var(--e-8); border-bottom: 1px solid var(--linha);
+  font-size: var(--t-13); font-weight: 600; color: var(--texto-suave);
+}
+.lista-dias .item { padding: var(--e-12) 0; }
+.lista-dias .item + .item { border-top: 1px solid var(--linha); }
+.lista-dias a.item:hover { background: none; }
+.lista-dias a.item:hover .descricao { text-decoration: underline; }
+.pagina-tela .categorias { padding: 0; background: none; }
+.pagina-tela .grafico { padding: 0; background: none; }
+.pagina-tela .b.despesa, .pagina-tela .ponto.despesa { background: var(--conta); }
+.pagina-tela .legenda { margin-top: var(--e-12); }
+.detalhes-grandes { margin: var(--e-24) 0 0; padding-top: var(--e-24); border-top: 1px solid var(--linha); }
+.detalhes-grandes > div + div { margin-top: var(--e-16); }
+.detalhes-grandes dt { font-size: var(--t-13); color: var(--texto-suave); }
+.detalhes-grandes dd { margin: 0; font: 600 2rem/1.1 var(--fonte-titulo); }
+.detalhes-grandes .ajuda { margin-top: 0; }
+
 /* Página sem menu nem abas (entrar, página expirada): sem espaço reservado */
 .espaco { display: block; }
 
@@ -663,14 +753,22 @@ input[type="file"] { padding: var(--e-12); }
   .calendario { padding: var(--e-24); }
   .fita { margin-left: calc(-1 * var(--e-24)); margin-right: calc(-1 * var(--e-24)); padding-left: var(--e-24); padding-right: var(--e-24); }
   .inicio-colunas { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 0 var(--e-48); align-items: start; }
+
+  .pagina-tela main, .pagina-tela .topo { max-width: 1040px; padding-left: var(--e-32); padding-right: var(--e-32); }
+  .pagina-tela .topo { padding-top: var(--e-24); }
+  .pagina-tela .topo:has(.so-computador) { display: flex; }
+  .pagina-tela .botao-lancar { display: none; }
+  .tela-colunas { grid-template-columns: minmax(0, 1fr) 280px; gap: var(--e-48); }
+  .tela-colunas.tela-colunas-form { grid-template-columns: 330px minmax(0, 1fr); }
+  .cofrinho-cabeca { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--e-32); }
 }
 
 /* Extrato no computador largo: lista à esquerda, categorias e gráfico à direita */
 @media (min-width: 1180px) {
   .pagina-extrato main, .pagina-extrato .topo { max-width: 1040px; }
   .extrato {
-    display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 0 var(--e-32);
-    grid-template-areas: "resumo lado" "lista lado";
+    display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--e-16) var(--e-48);
+    grid-template-areas: "resumo resumo" "lista lado";
     align-items: start;
   }
   .extrato-resumo { grid-area: resumo; }
@@ -679,7 +777,6 @@ input[type="file"] { padding: var(--e-12); }
   .extrato-lado > .secao:first-child { margin-top: var(--e-8); }
 
   .pagina-larga main, .pagina-larga .topo { max-width: 1040px; }
-  .cofrinho { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 var(--e-32); align-items: start; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -244,6 +244,22 @@ def data_por_extenso(dia):
     return f"{NOMES_DOS_DIAS[dia.weekday()]}, {dia.day} de {NOMES_MESES[dia.month - 1].lower()}"
 
 
+def daqui_a(iso):
+    """'hoje', 'amanhã', 'em 5 dias' ou 'há 2 dias' (para os agendados)."""
+    dias = (date.fromisoformat(iso) - date.today()).days
+    if dias == 0:
+        return "hoje"
+    if dias == 1:
+        return "amanhã"
+    return f"em {dias} dias" if dias > 0 else f"há {-dias} dias"
+
+
+def dia_por_extenso(iso):
+    """'2026-12-05' -> '5 de dezembro, sábado' (títulos dos dias no Extrato)."""
+    dia = date.fromisoformat(iso)
+    return f"{dia.day} de {NOMES_MESES[dia.month - 1].lower()}, {NOMES_DOS_DIAS[dia.weekday()].lower()}"
+
+
 def quando_vence(iso):
     """Texto curto para contas a pagar: 'venceu há 3 dias', 'vence hoje', 'vence em 5 dias'."""
     dias = (date.fromisoformat(iso) - date.today()).days
@@ -947,7 +963,18 @@ def criar_app(senha, arquivo=None, chave=None):
     @app.get("/pagar")
     def pagar():
         dados = ler_dados()
-        return render_template("pagar.html", itens=itens_da_lista(dados, contas_a_pagar(dados["lancamentos"])))
+        hoje = date.today()
+        pendentes = contas_a_pagar(dados["lancamentos"])
+        # Agendados: despesas com data depois de hoje, que saem do saldo sozinhas no dia
+        agendados = sorted(((i, l) for i, l in enumerate(dados["lancamentos"])
+                            if l["tipo"] == "despesa" and not esta_pendente(l) and eh_futuro(l, hoje)),
+                           key=lambda par: par[1]["data"])
+        return render_template(
+            "pagar.html",
+            itens=itens_da_lista(dados, pendentes),
+            total_itens=sum(l["valor"] for _, l in pendentes),
+            agendados=itens_da_lista(dados, agendados),
+            total_agendados=sum(l["valor"] for _, l in agendados))
 
     @app.post("/pagar/<int:ident>")
     def marcar_como_pago(ident):
@@ -1315,7 +1342,8 @@ def criar_app(senha, arquivo=None, chave=None):
                 "formatar_mes_curto": formatar_mes_curto, "rotulo_dia": rotulo_dia,
                 "formatar_variacao": formatar_variacao, "quando_vence": quando_vence,
                 "formatar_numero": formatar_numero, "reais_redondos": reais_redondos,
-                "data_por_extenso": data_por_extenso,
+                "data_por_extenso": data_por_extenso, "daqui_a": daqui_a,
+                "dia_por_extenso": dia_por_extenso,
         "campo_csrf": lambda: Markup('<input type="hidden" name="csrf" value="{}">').format(token_csrf())}
 
     return app

@@ -256,6 +256,43 @@ class TesteSite(unittest.TestCase):
         self.cliente.post(f"/pagar/{l['id']}")
         self.assertNotIn("pendente", self.dados()["lancamentos"][0])
 
+    def test_contas_a_pagar_mostra_os_agendados(self):
+        self.entrar()
+        amanha = (date.today() + timedelta(days=1)).isoformat()
+        self.adicionar(descricao="Cartão (2/4)", valor="177", data=amanha)
+        pagina = self.cliente.get("/pagar").get_data(as_text=True)
+        self.assertIn("Nada esperando pagamento. Os agendados somam R$ 177,00 e saem sozinhos.", pagina)
+        self.assertIn("Agendados", pagina)
+        self.assertIn("Cartão (2/4)", pagina)
+        self.assertIn("amanhã", pagina)
+        self.assertIn("Lançar conta a pagar", pagina)
+        self.assertIn("Como funciona", pagina)
+
+    def test_contas_a_pagar_resume_o_que_falta_pagar(self):
+        self.entrar()
+        self.adicionar(descricao="Luz", valor="150", pendente="on")
+        self.adicionar(descricao="Água", valor="50", pendente="on")
+        pagina = self.cliente.get("/pagar").get_data(as_text=True)
+        self.assertIn("2 contas esperando pagamento, somando R$ 200,00.", pagina)
+        self.assertIn("Paguei", pagina)
+
+    def test_extrato_com_titulo_grande_e_dias_por_extenso(self):
+        self.entrar()
+        self.adicionar(descricao="Padaria", data="2026-12-05")
+        pagina = self.cliente.get("/extrato?mes=2026-12").get_data(as_text=True)
+        self.assertIn('Dezembro <span class="titulo-ano">2026</span>', pagina)
+        self.assertIn("5 de dezembro, sábado", pagina)
+        self.assertIn("Gasto médio por dia", pagina)
+
+    def test_cofrinho_explica_e_resume(self):
+        self.entrar()
+        self.cliente.post("/cofrinho", data={"acao": "guardar", "valor": "300"})
+        pagina = self.cliente.get("/cofrinho").get_data(as_text=True)
+        self.assertIn("Guardar não tira dinheiro da sua conta.", pagina)
+        self.assertIn("Guardado este mês", pagina)
+        self.assertIn("Separado para metas", pagina)
+        self.assertIn('class="cofrinho-total">R$ 300,00', pagina)
+
     def test_links_da_lista_usam_o_id(self):
         self.entrar()
         self.adicionar()
@@ -275,7 +312,7 @@ class TesteSite(unittest.TestCase):
         self.adicionar(data=f"{date.today().year + 1}-01-10")
         pagina = self.cliente.get("/extrato?mes=todos").get_data(as_text=True)
         self.assertIn("agendado", pagina)
-        self.assertIn("Com os agendados", pagina)
+        self.assertIn("Contando agendados", pagina)
 
     def test_mes_invalido_na_endereco_vira_o_mes_atual(self):
         self.entrar()
