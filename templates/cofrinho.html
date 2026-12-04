@@ -3,7 +3,7 @@
 
 {% block titulo %}Cofrinho{% endblock %}
 {% block classe %}pagina-larga{% endblock %}
-{% block topo %}{{ topo("Cofrinho", url_for('mais'), "Mais") }}{% endblock %}
+{% block topo %}<span class="espaco"></span><h1>Guardar</h1><span class="espaco"></span>{% endblock %}
 
 {% block conteudo %}
 <div class="cofrinho">
@@ -48,7 +48,7 @@
       </div>
       <p class="ajuda">
         O cofrinho não muda o saldo: ele mostra quanto do seu dinheiro está separado.
-        Na página inicial aparece quanto sobra livre para gastar.
+        No Início, o que está guardado não entra no valor livre até o salário.
       </p>
     </form>
   </div>

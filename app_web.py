@@ -388,9 +388,9 @@ def _png(largura, altura, pixel):
 
 
 def desenhar_icone(tamanho=180):
-    """Fundo azul da nota de R$ 100 com três barras cor de papel subindo.
+    """Fundo verde-garrafa (a cor da marca) com três barras cor de papel subindo.
     O iPhone arredonda os cantos sozinho."""
-    azul, papel = (43, 95, 138), (237, 240, 235)
+    verde, papel = (11, 93, 68), (244, 246, 244)
     barras = [(0.22, 0.36, 0.56), (0.43, 0.57, 0.40), (0.64, 0.78, 0.24)]  # (esquerda, direita, topo)
 
     def pixel(x, y):
@@ -398,7 +398,7 @@ def desenhar_icone(tamanho=180):
         for esquerda, direita, topo in barras:
             if esquerda <= fx < direita and topo <= fy < 0.78:
                 return papel
-        return azul
+        return verde
 
     return _png(tamanho, tamanho, pixel)
 

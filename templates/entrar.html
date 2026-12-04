@@ -8,7 +8,7 @@
       <img src="{{ url_for('icone') }}" alt="">
     </div>
     <h1>Controle de Gastos</h1>
-    <p class="suave">Digite a senha que você criou ao abrir o programa no computador.</p>
+    <p class="suave">Digite a senha que você criou.</p>
     <form class="formulario" method="post">
       {{ campo_csrf() }}
       {% if erro %}<div class="aviso aviso-erro" role="alert">{{ erro }}</div>{% endif %}
