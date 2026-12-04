@@ -20,6 +20,7 @@ try:
 except ImportError:
     raise unittest.SkipTest("Flask não está instalado (pip install flask)")
 
+import app_web
 from app_web import (
     carregar_config,
     criar_app,
@@ -55,7 +56,7 @@ def cliente_de(app):
     return app.test_client()
 
 
-SENHA = "segredo"
+SENHA = "segredo-forte"
 RESUMO = resumo_da_senha(SENHA)  # calculado uma vez só: o scrypt é lento de propósito
 
 
@@ -64,6 +65,7 @@ class TesteSite(unittest.TestCase):
         self.pasta = tempfile.TemporaryDirectory()
         self.arquivo = Path(self.pasta.name) / "gastos.db"
         self.app = criar_app(RESUMO, self.arquivo)
+        self.app.config["ESPERA_SENHA_ERRADA"] = 0
         self.cliente = cliente_de(self.app)
 
     def tearDown(self):
@@ -459,6 +461,59 @@ class TesteSite(unittest.TestCase):
             app = criar_app(RESUMO, self.arquivo)
         self.assertTrue(app.config["SESSION_COOKIE_SECURE"])
         self.assertFalse(criar_app(RESUMO, self.arquivo).config["SESSION_COOKIE_SECURE"])
+
+    def errar(self, vezes, cliente=None):
+        for _ in range(vezes):
+            (cliente or self.cliente).post("/entrar", data={"senha": "chute"})
+
+    def test_bloqueia_depois_de_cinco_erros(self):
+        self.errar(app_web.MAXIMO_ERROS)
+        resposta = self.cliente.post("/entrar", data={"senha": SENHA})  # mesmo a senha certa
+        self.assertIn("Muitas tentativas", resposta.get_data(as_text=True))
+        self.assertEqual(self.cliente.get("/").status_code, 302)
+
+    def test_bloqueio_continua_depois_de_reabrir(self):
+        self.errar(app_web.MAXIMO_ERROS)
+        outro = criar_app(RESUMO, self.arquivo)
+        outro.config["ESPERA_SENHA_ERRADA"] = 0
+        resposta = cliente_de(outro).post("/entrar", data={"senha": SENHA})
+        self.assertIn("Muitas tentativas", resposta.get_data(as_text=True))
+
+    def test_bloqueio_acaba_depois_do_tempo(self):
+        self.errar(app_web.MAXIMO_ERROS)
+        depois = app_web.datetime.now() + app_web.timedelta(minutes=app_web.MINUTOS_BLOQUEIO, seconds=1)
+        with mock.patch("app_web.agora", return_value=depois):
+            self.entrar()
+        self.assertEqual(self.cliente.get("/").status_code, 200)
+
+    def test_acertar_zera_o_contador(self):
+        self.errar(app_web.MAXIMO_ERROS - 1)
+        self.entrar()
+        self.cliente.post("/sair")
+        self.errar(app_web.MAXIMO_ERROS - 1)
+        self.entrar()
+        self.assertEqual(self.cliente.get("/").status_code, 200)
+
+    def test_senha_curta_antiga_entra_com_aviso(self):
+        app = criar_app(resumo_da_senha("1234"), self.arquivo)
+        cliente = cliente_de(app)
+        resposta = cliente.post("/entrar", data={"senha": "1234"}, follow_redirects=True)
+        self.assertIn("menos de 8 caracteres", resposta.get_data(as_text=True))
+
+    def test_entrar_sem_erros_nao_cria_o_banco(self):
+        self.entrar()
+        self.assertFalse(self.arquivo.exists())
+
+    def test_app_da_configuracao(self):
+        config = Path(self.pasta.name) / "config-web.json"
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("CONTROLE_SENHA", None)
+            os.environ.pop("CONTROLE_CHAVE", None)
+            with self.assertRaises(SystemExit):
+                app_web.app_da_configuracao(config)
+            salvar_config({"senha": RESUMO, "chave": "abc"}, config)
+            app = app_web.app_da_configuracao(config)
+        self.assertEqual(app.config["SECRET_KEY"], "abc")
 
     # ---------------- Exportar e arquivos estragados ----------------
 

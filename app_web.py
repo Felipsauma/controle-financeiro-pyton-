@@ -35,6 +35,7 @@ import os
 import re
 import secrets
 import socket
+import sqlite3
 import struct
 import subprocess
 import sys
@@ -44,13 +45,16 @@ import time
 import webbrowser
 import zlib
 from contextlib import contextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from getpass import getpass
 from hmac import compare_digest
 from pathlib import Path
 
 from flask import Flask, Response, abort, flash, redirect, render_template, request, session, url_for
 from markupsafe import Markup
+
+import banco
+import financas
 
 from financas import (
     CAMPOS_DE_LIGACAO,
@@ -120,6 +124,17 @@ from financas import (
 )
 
 PORTA = 5000
+
+# Senha: depois de 5 erros seguidos, o login fica bloqueado por 15 minutos
+# (mesmo que o programa seja reaberto: o contador fica no banco)
+MAXIMO_ERROS = 5
+MINUTOS_BLOQUEIO = 15
+TAMANHO_MINIMO_SENHA = 8
+
+
+def agora():
+    """A hora atual (separada para os testes poderem adiantar o relógio)."""
+    return datetime.now()
 
 # O que a página pode carregar: só o próprio site, mais as fontes do Google.
 # 'unsafe-inline' em estilos porque as barras dos gráficos usam style="height: ...".
@@ -437,10 +452,15 @@ def criar_app(senha, arquivo=None, chave=None):
         # No servidor (HTTPS), o cookie só viaja criptografado
         SESSION_COOKIE_SECURE=os.environ.get("CONTROLE_HTTPS") == "1",
         PERMANENT_SESSION_LIFETIME=timedelta(days=90),
+        ESPERA_SENHA_ERRADA=1,
         MAX_CONTENT_LENGTH=2 * 1024 * 1024,  # extratos do banco de até 2 MB
     )
     # O Flask atende vários pedidos ao mesmo tempo; a trava faz um ler-alterar-salvar por vez
     trava = threading.Lock()
+    caminho_banco = Path(arquivo or financas.ARQUIVO)
+    # Uma tentativa de senha por vez: quem tenta adivinhar não ganha nada
+    # mandando várias ao mesmo tempo
+    trava_da_senha = threading.Lock()
     png_do_icone = desenhar_icone()
     svg_do_guilhoche = desenhar_guilhoche()
 
@@ -552,17 +572,54 @@ def criar_app(senha, arquivo=None, chave=None):
             return None
         return redirect(url_for("entrar"))
 
+    def ler_controle(chave, padrao):
+        """Valor do contador de senhas. Com o banco estragado, conta como vazio:
+        a primeira página depois de entrar guarda o banco estragado e avisa."""
+        try:
+            return banco.ler_controle(caminho_banco, chave, padrao)
+        except sqlite3.DatabaseError:
+            return padrao
+
+    def gravar_controle(valores):
+        try:
+            banco.gravar_controle(caminho_banco, valores)
+        except sqlite3.DatabaseError:
+            pass
+
+    def tentar_senha(digitada):
+        """Confere a senha respeitando o bloqueio. Retorna a mensagem de erro, ou None se entrou."""
+        with trava_da_senha:
+            bloqueado_ate = ler_controle("bloqueado_ate", "")
+            if bloqueado_ate and datetime.fromisoformat(bloqueado_ate) > agora():
+                minutos = math.ceil((datetime.fromisoformat(bloqueado_ate) - agora()).total_seconds() / 60)
+                return f"Muitas tentativas erradas. Espere {minutos} minuto(s) e tente de novo."
+            if senha_confere(digitada, senha):
+                if ler_controle("erros_login", "0") != "0" or bloqueado_ate:
+                    gravar_controle({"erros_login": "0", "bloqueado_ate": ""})
+                return None
+            erros = int(ler_controle("erros_login", "0")) + 1
+            if erros >= MAXIMO_ERROS:
+                ate = agora() + timedelta(minutes=MINUTOS_BLOQUEIO)
+                gravar_controle({"erros_login": "0", "bloqueado_ate": ate.isoformat()})
+            else:
+                gravar_controle({"erros_login": str(erros)})
+            time.sleep(app.config["ESPERA_SENHA_ERRADA"])  # atrasa quem tenta adivinhar
+            return "Senha incorreta."
+
     @app.route("/entrar", methods=["GET", "POST"])
     def entrar():
         erro = None
         if request.method == "POST":
-            if senha_confere(request.form.get("senha", ""), senha):
+            digitada = request.form.get("senha", "")
+            erro = tentar_senha(digitada)
+            if erro is None:
                 session.clear()
                 session.permanent = True  # continua logado por 90 dias
                 session["entrou"] = True
+                if len(digitada) < TAMANHO_MINIMO_SENHA:
+                    flash(f"Sua senha tem menos de {TAMANHO_MINIMO_SENHA} caracteres. Para trocar, rode "
+                          "\"python app_web.py --nova-senha\" no computador.", "aviso")
                 return redirect(url_for("inicio"))
-            time.sleep(1)  # atrasa quem tenta adivinhar a senha
-            erro = "Senha incorreta."
         return render_template("entrar.html", erro=erro)
 
     @app.post("/sair")
@@ -1216,28 +1273,44 @@ def pedir_senha_nova():
     print("Crie uma senha para abrir a página no celular (ela não aparece enquanto você digita).")
     while True:
         senha = getpass("Senha: ")
-        if len(senha) < 4:
-            print("Use pelo menos 4 caracteres.")
+        if len(senha) < TAMANHO_MINIMO_SENHA:
+            print(f"Use pelo menos {TAMANHO_MINIMO_SENHA} caracteres.")
         elif getpass("Repita a senha: ") != senha:
             print("As duas senhas não são iguais. Tente de novo.")
         else:
             return senha
 
 
-def main():
+def app_da_configuracao(arquivo_config=ARQUIVO_CONFIG):
+    """O app com a senha e a chave guardadas em config-web.json (ou nas variáveis
+    de ambiente CONTROLE_SENHA e CONTROLE_CHAVE). É o que o servidor usa (wsgi.py)."""
+    config = carregar_config(arquivo_config)
+    senha = os.environ.get("CONTROLE_SENHA") or config.get("senha")
+    chave = os.environ.get("CONTROLE_CHAVE") or config.get("chave")
+    if not senha or not chave:
+        raise SystemExit("Crie a senha antes: python app_web.py --nova-senha --so-senha")
+    return criar_app(senha, chave=chave)
+
+
+def configurar_senha(nova_senha):
+    """Pede a senha (se ainda não existe, ou se pediu uma nova) e guarda a configuração."""
     config = carregar_config()
-    nova_senha = "--nova-senha" in sys.argv[1:]
     if nova_senha:
         # Chave nova também: quem entrou com a senha antiga precisa digitar a nova
         config.pop("chave", None)
-
-    senha = os.environ.get("CONTROLE_SENHA") or (None if nova_senha else config.get("senha"))
-    if not senha:
-        senha = config["senha"] = resumo_da_senha(pedir_senha_nova())
+    if nova_senha or not (os.environ.get("CONTROLE_SENHA") or config.get("senha")):
+        config["senha"] = resumo_da_senha(pedir_senha_nova())
         print("Senha guardada. Ela não será pedida de novo neste computador.")
     config.setdefault("chave", secrets.token_hex(32))
     salvar_config(config)
-    app = criar_app(senha, chave=config["chave"])
+
+
+def main():
+    argumentos = sys.argv[1:]
+    configurar_senha("--nova-senha" in argumentos)
+    if "--so-senha" in argumentos:  # no servidor: só configura, quem roda o app é o wsgi.py
+        return
+    app = app_da_configuracao()
 
     endereco = f"http://localhost:{PORTA}"
     print()
@@ -1247,7 +1320,7 @@ def main():
     print("  Para trocar a senha:       python app_web.py --nova-senha")
     print("  Para fechar, aperte Ctrl+C.")
     print()
-    if "--sem-navegador" not in sys.argv[1:]:
+    if "--sem-navegador" not in argumentos:
         threading.Timer(1.5, abrir_janela, [endereco]).start()
     try:
         app.run(host="0.0.0.0", port=PORTA)
