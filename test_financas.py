@@ -769,6 +769,65 @@ class TesteBackupDiario(ComPastaTemporaria):
         self.assertEqual(list((self.pasta / "backups").glob("*")), [])  # nenhuma cópia pela metade
 
 
+class TesteReguaDoMes(unittest.TestCase):
+    def com_salario(self, dia=5, valor=3200.0, categoria="Salário"):
+        dados = dados_vazios()
+        l = lancamento("receita", valor, f"2026-11-{min(dia, 30):02d}", "Salário", categoria)
+        dados["lancamentos"].append(l)
+        r = criar_recorrente(dados, l)
+        r["dia"] = dia
+        return dados
+
+    def test_proximo_e_ultimo_salario(self):
+        dados = self.com_salario(dia=5)
+        hoje = date(2026, 12, 10)
+        self.assertEqual(financas.proximo_salario(dados, hoje), date(2027, 1, 5))
+        self.assertEqual(financas.ultimo_salario(dados, hoje), date(2026, 12, 5))
+
+    def test_no_dia_do_salario_o_proximo_e_o_do_mes_seguinte(self):
+        dados = self.com_salario(dia=5)
+        self.assertEqual(financas.proximo_salario(dados, date(2026, 12, 5)), date(2027, 1, 5))
+        self.assertEqual(financas.proximo_salario(dados, date(2026, 12, 4)), date(2026, 12, 5))
+
+    def test_sem_salario_vale_o_dia_primeiro(self):
+        dados = dados_vazios()
+        hoje = date(2026, 12, 10)
+        self.assertEqual(financas.proximo_salario(dados, hoje), date(2027, 1, 1))
+        self.assertEqual(financas.ultimo_salario(dados, hoje), date(2026, 12, 1))
+
+    def test_com_dois_salarios_vale_o_maior(self):
+        dados = self.com_salario(dia=20, valor=500.0)
+        maior = lancamento("receita", 3000.0, "2026-11-05", "Empresa", "Salário")
+        dados["lancamentos"].append(maior)
+        criar_recorrente(dados, maior)
+        self.assertEqual(financas.proximo_salario(dados, date(2026, 12, 10)), date(2027, 1, 5))
+
+    def test_despesa_recorrente_nao_conta_como_salario(self):
+        dados = dados_vazios()
+        l = lancamento("despesa", 100.0, "2026-11-20", "Salário da diarista", "Salário")
+        dados["lancamentos"].append(l)
+        criar_recorrente(dados, l)
+        self.assertEqual(financas.proximo_salario(dados, date(2026, 12, 10)), date(2027, 1, 1))
+
+    def test_salario_no_dia_31_em_mes_curto(self):
+        dados = self.com_salario(dia=31)
+        self.assertEqual(financas.proximo_salario(dados, date(2027, 2, 10)), date(2027, 2, 28))
+        self.assertEqual(financas.ultimo_salario(dados, date(2027, 2, 10)), date(2027, 1, 31))
+
+    def test_livre_ate(self):
+        dados = dados_vazios()
+        dados["lancamentos"] += [
+            lancamento("receita", 3000.0, "2026-12-05"),
+            lancamento("despesa", 500.0, "2026-12-08"),
+            dict(lancamento("despesa", 150.0, "2026-12-20"), pendente=True),  # conta a pagar antes do salário
+            lancamento("despesa", 99.0, "2027-01-05"),                         # no dia do salário: fica de fora
+        ]
+        financas.movimentar_cofrinho(dados, 200.0, data="2026-12-06")
+        meta = criar_meta(dados, "Viagem", 1000.0)
+        movimentar_meta(meta, 100.0)
+        self.assertEqual(financas.livre_ate(dados, date(2027, 1, 5)), 2050.0)
+
+
 class TesteImportarExtrato(unittest.TestCase):
     OFX = b"""OFXHEADER:100
 <OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><BANKTRANLIST>

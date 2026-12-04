@@ -1061,6 +1061,44 @@ def movimentos_do_cofrinho(dados):
 # Importar o extrato do banco (OFX ou CSV)
 # ----------------------------------------------------------------------
 
+# ----------------------------------------------------------------------
+# Régua do mês: quanto ainda dá para gastar até o próximo salário
+# ----------------------------------------------------------------------
+
+def _dia_do_salario(dados):
+    """Dia do mês em que o salário cai: o do recorrente de receita da categoria
+    "Salário" (o de maior valor, se houver mais de um). None se não houver."""
+    salarios = [r for r in dados["recorrentes"] if r["tipo"] == "receita" and r["categoria"] == "Salário"]
+    if not salarios:
+        return None
+    return max(salarios, key=lambda r: r["valor"])["dia"]
+
+
+def proximo_salario(dados, hoje=None):
+    """A data do próximo salário, depois de hoje (o de hoje já entrou).
+    Sem salário recorrente, vale o dia 1º do mês seguinte."""
+    hoje = hoje or date.today()
+    dia = _dia_do_salario(dados)
+    if dia is None:
+        return data_no_mes(somar_meses(mes_atual(hoje), 1), 1)
+    neste_mes = data_no_mes(mes_atual(hoje), dia)
+    return neste_mes if neste_mes > hoje else data_no_mes(somar_meses(mes_atual(hoje), 1), dia)
+
+
+def ultimo_salario(dados, hoje=None):
+    """A data do salário anterior ao próximo (o começo da régua)."""
+    proximo = proximo_salario(dados, hoje)
+    return data_no_mes(somar_meses(proximo.isoformat()[:7], -1), _dia_do_salario(dados) or 1)
+
+
+def livre_ate(dados, ate):
+    """Quanto sobra para gastar até a data 'ate': o saldo de tudo que acontece
+    antes dela (contando as contas a pagar e os agendados) menos o que está
+    guardado no cofrinho e nas metas."""
+    antes = [l for l in dados["lancamentos"] if l["data"] < ate.isoformat()]
+    return (_centavos(calcular_saldo(antes)) - _centavos(total_guardado(dados))) / 100
+
+
 MAXIMO_IMPORTACAO = 500
 
 
