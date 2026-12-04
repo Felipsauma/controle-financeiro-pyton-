@@ -137,12 +137,12 @@ def agora():
     """A hora atual (separada para os testes poderem adiantar o relógio)."""
     return datetime.now()
 
-# O que a página pode carregar: só o próprio site, mais as fontes do Google.
+# O que a página pode carregar: só o próprio site (as fontes são as do aparelho).
 # 'unsafe-inline' em estilos porque as barras dos gráficos usam style="height: ...".
 POLITICA_DE_CONTEUDO = (
     "default-src 'self'; script-src 'self'; img-src 'self' data:; "
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-    "font-src https://fonts.gstatic.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+    "style-src 'self' 'unsafe-inline'; font-src 'self'; "
+    "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 )
 
 # Senha (só o resumo) e chave das sessões, para não pedir a senha a cada vez
@@ -1250,7 +1250,7 @@ def criar_app(senha, arquivo=None, chave=None):
     def manifesto():
         return app.response_class(json.dumps({
             "name": "Controle de Gastos", "short_name": "Gastos", "start_url": "/",
-            "display": "standalone", "background_color": "#edf0eb", "theme_color": "#2b5f8a",
+            "display": "standalone", "background_color": "#F4F6F4", "theme_color": "#0B5D44",
             "icons": [{"src": "/icone.png", "sizes": "180x180", "type": "image/png"}],
         }), mimetype="application/manifest+json")
 

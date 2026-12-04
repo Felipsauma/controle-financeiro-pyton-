@@ -518,6 +518,22 @@ class TesteSite(unittest.TestCase):
         self.assertEqual(resposta.headers["X-Frame-Options"], "DENY")
         self.assertIn("frame-ancestors 'none'", resposta.headers["Content-Security-Policy"])
 
+    def test_sem_fontes_externas(self):
+        self.entrar()
+        resposta = self.cliente.get("/")
+        self.assertNotIn("googleapis", resposta.headers["Content-Security-Policy"])
+        self.assertNotIn("fonts.g", resposta.get_data(as_text=True))
+
+    def test_barra_de_abas_e_botao_de_lancar(self):
+        self.entrar()
+        pagina = self.cliente.get("/").get_data(as_text=True)
+        abas = pagina[pagina.index('class="abas"'):]
+        for destino in ('href="/"', 'href="/extrato"', 'href="/cofrinho"', 'href="/mais"', 'href="/novo"'):
+            self.assertIn(destino, abas, destino)
+        self.assertIn('aria-current="page"', abas)
+        # No formulário de lançamento a barra some, para o teclado ter espaço
+        self.assertNotIn('class="abas"', self.cliente.get("/novo").get_data(as_text=True))
+
     def test_cookie_seguro_com_https(self):
         with mock.patch.dict(os.environ, {"CONTROLE_HTTPS": "1"}):
             app = criar_app(RESUMO, self.arquivo)

@@ -1,11 +1,8 @@
 {# Pedaços repetidos nas páginas #}
 
-{# Valor em reais com os centavos menores: R$ 1.234,56
-   (a vírgula fica no tamanho grande: pequena, no Bodoni, ela parece um ponto) #}
+{# Valor em reais: R$ 1.234,56 (com sinal, se for um saldo) #}
 {% macro dinheiro(valor, saldo=false) -%}
-  {%- set texto = formatar_saldo(valor) if saldo else formatar_reais(valor) -%}
-  {%- set inteiro, centavos = texto.rsplit(",", 1) -%}
-  <span class="dinheiro"><span class="dinheiro-inteiro">{{ inteiro }},</span><span class="dinheiro-centavos">{{ centavos }}</span></span>
+  <span class="dinheiro">{{ formatar_saldo(valor) if saldo else formatar_reais(valor) }}</span>
 {%- endmacro %}
 
 {# Topo das páginas internas: voltar + título #}
@@ -15,7 +12,7 @@
   <span class="espaco"></span>
 {%- endmacro %}
 
-{# Coluna da data no livro-caixa: "05 nov". Vazia quando repete a linha de cima #}
+{# Data na frente da linha: "05 nov". Vazia quando repete a linha de cima #}
 {% set MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"] %}
 {% macro data_livro(iso, mostrar=true) -%}
   <span class="data">
@@ -48,7 +45,7 @@
   </a>
 {%- endmacro %}
 
-{# Lista de lançamentos como um livro-caixa: a data aparece na primeira linha de cada dia #}
+{# Lista de lançamentos por dia: a data aparece na primeira linha de cada dia #}
 {% macro lista_por_dia(itens, voltar) -%}
   <div class="lista livro">
     {% for item in itens %}

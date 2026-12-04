@@ -7,42 +7,46 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Gastos">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="theme-color" content="#eef2ea" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#131916" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#F4F6F4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#14181A" media="(prefers-color-scheme: dark)">
   <meta name="format-detection" content="telephone=no">
   <link rel="icon" href="{{ url_for('icone') }}">
   <link rel="apple-touch-icon" href="{{ url_for('icone') }}">
   <link rel="manifest" href="{{ url_for('manifesto') }}">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Bodoni+Moda:opsz,wght@6..96,500;6..96,700&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
   <script src="{{ url_for('static', filename='confirmar.js') }}" defer></script>
   <title>{% block titulo %}Controle de Gastos{% endblock %}</title>
 </head>
+{# As abas de baixo agrupam as páginas: cada página acende a aba a que pertence #}
+{% set ABA_DA_PAGINA = {
+  "inicio": "inicio", "pagar": "inicio",
+  "extrato": "extrato",
+  "cofrinho": "guardar", "metas": "guardar",
+} %}
+{% set aba_atual = ABA_DA_PAGINA.get(request.endpoint, "mais") %}
+{% set no_formulario = request.endpoint in ("novo", "criar", "editar", "salvar_edicao") %}
 <body class="{% block classe %}{% endblock %}">
   {% if session.entrou %}
     {# Menu lateral: só aparece em telas de computador #}
     <nav class="lateral" aria-label="Menu">
       <a class="marca" href="{{ url_for('inicio') }}">
         <img src="{{ url_for('icone') }}" alt="" width="28" height="28">
-        <span>Controle de Gastos</span>
+        <span>Gastos</span>
       </a>
-      {# Em grupos, como no "Mais" do celular #}
+      <a class="botao botao-lancar" href="{{ url_for('novo') }}">Novo lançamento</a>
       {% set menu = [
-        [("inicio", "Início"), ("pagar", "Contas a pagar"), ("contas", "Contas e cartões")],
+        [("inicio", "Início"), ("extrato", "Extrato"), ("pagar", "Contas a pagar")],
         [("cofrinho", "Cofrinho"), ("metas", "Metas"), ("orcamentos", "Orçamentos"), ("recorrentes", "Recorrentes")],
-        [("categorias", "Categorias"), ("importar", "Importar extrato"), ("mais", "Resumo por mês")],
+        [("contas", "Contas e cartões"), ("categorias", "Categorias"), ("importar", "Importar extrato"), ("mais", "Mais")],
       ] %}
       {% for grupo in menu %}
         <div class="lateral-grupo">
           {% for destino, nome in grupo %}
-            <a class="lateral-item{{ ' ativo' if request.endpoint == destino or (destino == 'contas' and request.endpoint == 'conta') }}"
-               href="{{ url_for(destino) }}"{{ ' aria-current="page"'|safe if request.endpoint == destino }}>{{ nome }}</a>
+            {% set ativo = request.endpoint == destino or (destino == 'contas' and request.endpoint == 'conta') %}
+            <a class="lateral-item{{ ' ativo' if ativo }}" href="{{ url_for(destino) }}"{{ ' aria-current="page"'|safe if ativo }}>{{ nome }}</a>
           {% endfor %}
         </div>
       {% endfor %}
-      <a class="lateral-item" href="{{ url_for('exportar', mes='todos') }}">Exportar para o Excel</a>
       <form class="lateral-sair" method="post" action="{{ url_for('sair') }}">
         {{ campo_csrf() }}
         <button class="botao-texto" type="submit">Sair</button>
@@ -68,5 +72,17 @@
     {% block conteudo %}{% endblock %}
   </main>
   {% block rodape %}{% endblock %}
+  {% if session.entrou and not no_formulario %}
+    {# Abas do celular. O "+" do meio abre o novo lançamento #}
+    <nav class="abas" aria-label="Seções">
+      {% for aba, destino, nome in [("inicio", "inicio", "Início"), ("extrato", "extrato", "Extrato")] %}
+        <a class="aba{{ ' ativa' if aba_atual == aba }}" href="{{ url_for(destino) }}"{{ ' aria-current="page"'|safe if aba_atual == aba }}>{{ nome }}</a>
+      {% endfor %}
+      <a class="aba-lancar" href="{{ url_for('novo') }}" aria-label="Novo lançamento"><span aria-hidden="true">+</span></a>
+      {% for aba, destino, nome in [("guardar", "cofrinho", "Guardar"), ("mais", "mais", "Mais")] %}
+        <a class="aba{{ ' ativa' if aba_atual == aba }}" href="{{ url_for(destino) }}"{{ ' aria-current="page"'|safe if aba_atual == aba }}>{{ nome }}</a>
+      {% endfor %}
+    </nav>
+  {% endif %}
 </body>
 </html>
