@@ -383,6 +383,14 @@ class TesteSite(unittest.TestCase):
         self.assertEqual(len(lancamentos), 1)
         self.assertEqual((lancamentos[0]["descricao"], lancamentos[0]["valor"]), ("Padaria", 12.5))
 
+    def test_importar_quantidade_invalida(self):
+        self.entrar()
+        for quantidade in ("abc", "-1", "99999999999"):
+            resposta = self.cliente.post("/importar/confirmar", data={"quantidade": quantidade},
+                                         follow_redirects=True)
+            self.assertEqual(resposta.status_code, 200, quantidade)
+        self.assertEqual(self.dados()["lancamentos"], [])
+
     def test_trocar_icone_da_categoria(self):
         self.entrar()
         self.cliente.post("/categorias", data={"tipo": "despesa", "acao": "icone", "nome": "Lazer", "icone": "🎮"})

@@ -56,6 +56,7 @@ import financas
 from financas import (
     CAMPOS_DE_LIGACAO,
     ICONES_PARA_ESCOLHER,
+    MAXIMO_IMPORTACAO,
     MAXIMO_PARCELAS,
     TIPOS,
     TIPOS_DE_CONTA,
@@ -1067,7 +1068,9 @@ def criar_app(senha, arquivo=None, chave=None):
         with dados_do_arquivo() as dados:
             conta = conta_por_id(dados, request.form.get("conta", ""))
             novos = []
-            for i in range(int(request.form.get("quantidade", 0) or 0)):
+            texto = request.form.get("quantidade", "")
+            quantidade = min(int(texto), MAXIMO_IMPORTACAO) if texto.isdigit() else 0
+            for i in range(quantidade):
                 if not request.form.get(f"incluir_{i}"):
                     continue
                 tipo = "receita" if request.form.get(f"tipo_{i}") == "receita" else "despesa"
