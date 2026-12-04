@@ -64,26 +64,35 @@ backup_do_dia(caminho=None, hoje=None)    # cópia diária em backups/, guarda 3
   `salvar_dados` confere essa versão dentro da transação (`BEGIN IMMEDIATE`). Se ela
   mudou, lança `DadosAlteradosPorFora` (a mesma exceção de hoje) e não grava nada.
   Se não mudou, regrava as tabelas e soma 1 à versão.
-- A versão lida fica guardada **no próprio dicionário** (chave interna `_versao`),
-  não numa variável global. Assim cada pedido do Flask tem a sua.
+- A versão lida fica guardada **no próprio dicionário**: `carregar_dados` devolve um
+  `Dados` (subclasse de `dict` com o atributo `versao`), e não uma variável global. Assim
+  cada pedido do Flask tem a sua, e `Dados` continua igual a um `dict` comum
+  com o mesmo conteúdo.
 - Lançamentos novos (sem `id`) recebem um `id` do banco ao salvar.
 - Conversão de reais (float, 2 casas) para centavos (int) acontece só aqui, na fronteira.
 - `financas.carregar_dados` e `financas.salvar_dados` passam a chamar `banco.py`.
   A validação item a item que existe hoje (`_ler_conteudo`) continua sendo usada
   na migração do JSON.
-- O banco usa `PRAGMA journal_mode=WAL` e `foreign_keys=ON`.
+- O banco usa o modo de diário padrão do SQLite, e não o WAL, porque o PythonAnywhere guarda
+  os arquivos num disco de rede, onde o WAL não é recomendado. Cada conexão é fechada logo
+  depois do uso (no Windows, um arquivo aberto não pode ser renomeado).
 - Arquivo do banco: `gastos.db` ao lado do código, ou o caminho na variável
   de ambiente `CONTROLE_BANCO`.
 
 ### Migração do JSON
 
-Na primeira abertura, se `gastos.db` não existe e `gastos.json` existe:
+Na primeira abertura, se `gastos.json` existe e o banco não existe ou ainda não
+recebeu nenhum dado (versão 0; ele pode existir só com o contador de senhas erradas):
 
 1. Lê o JSON com as regras atuais, que já aproveitam o que é válido e avisam o que foi ignorado.
 2. Grava tudo no banco numa transação.
 3. Renomeia `gastos.json` para `gastos-migrado.json`. Nada é apagado.
 
-Se a migração falhar no meio, o banco é descartado e o JSON continua intacto.
+A migração grava primeiro num arquivo temporário (`gastos.db.migrando`), que só no fim
+substitui o banco. Se falhar no meio, o temporário é apagado e o JSON continua intacto.
+Um lançamento antigo com `"recorrente": true` que não pôde ser ligado a nenhum
+recorrente recebe um id novo, que não aponta para nenhum recorrente. É o mesmo estado
+de um recorrente que foi parado.
 
 ### Banco corrompido
 
@@ -109,7 +118,7 @@ comportamento de hoje com o JSON. O backup do dia anterior continua em `backups/
 | Senha | Mínimo de **8 caracteres** ao criar ou trocar. Uma senha antiga mais curta continua funcionando, e o app sugere trocar. |
 | CSRF | Token aleatório na sessão. O `base.html` disponibiliza o token e cada `<form method="post">` envia um campo escondido. Um `before_request` recusa POST sem token válido (erro 400 com uma mensagem amigável). |
 | Cookies | `HttpOnly` sempre. `Secure` quando `CONTROLE_HTTPS=1` (no PythonAnywhere). |
-| Cabeçalhos | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin` e uma `Content-Security-Policy` que libera só o próprio site e o Google Fonts. |
+| Cabeçalhos | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: same-origin` e uma `Content-Security-Policy` que libera só o próprio site e o Google Fonts. Os 5 `onclick`/`onsubmit="return confirm(...)"` dos templates viram `data-confirmar="..."`, tratados por `static/confirmar.js`, porque a CSP bloqueia código JavaScript escrito direto no HTML. |
 | Configuração | A senha (hash) e a chave secreta continuam em `config-web.json`, ou vêm de `CONTROLE_SENHA` e `CONTROLE_CHAVE`. |
 
 ## 4. Publicação
