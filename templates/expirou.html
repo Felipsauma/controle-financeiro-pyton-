@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block titulo %}Página expirada{% endblock %}
+
+{% block conteudo %}
+  <div class="entrar">
+    <h1>A página expirou</h1>
+    <p class="suave">Por segurança, o formulário não foi enviado. Volte, recarregue a página e tente de novo.</p>
+    <a class="botao botao-largo" href="{{ url_for('inicio') }}">Voltar ao início</a>
+  </div>
+{% endblock %}

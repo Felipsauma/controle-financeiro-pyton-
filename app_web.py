@@ -50,6 +50,7 @@ from hmac import compare_digest
 from pathlib import Path
 
 from flask import Flask, Response, abort, flash, redirect, render_template, request, session, url_for
+from markupsafe import Markup
 
 from financas import (
     CAMPOS_DE_LIGACAO,
@@ -119,6 +120,14 @@ from financas import (
 )
 
 PORTA = 5000
+
+# O que a página pode carregar: só o próprio site, mais as fontes do Google.
+# 'unsafe-inline' em estilos porque as barras dos gráficos usam style="height: ...".
+POLITICA_DE_CONTEUDO = (
+    "default-src 'self'; script-src 'self'; img-src 'self' data:; "
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+    "font-src https://fonts.gstatic.com; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+)
 
 # Senha (só o resumo) e chave das sessões, para não pedir a senha a cada vez
 ARQUIVO_CONFIG = Path(__file__).parent / "config-web.json"
@@ -424,6 +433,9 @@ def criar_app(senha, arquivo=None, chave=None):
     app.config.update(
         SECRET_KEY=chave or secrets.token_bytes(32),
         SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_HTTPONLY=True,
+        # No servidor (HTTPS), o cookie só viaja criptografado
+        SESSION_COOKIE_SECURE=os.environ.get("CONTROLE_HTTPS") == "1",
         PERMANENT_SESSION_LIFETIME=timedelta(days=90),
         MAX_CONTENT_LENGTH=2 * 1024 * 1024,  # extratos do banco de até 2 MB
     )
@@ -506,6 +518,32 @@ def criar_app(senha, arquivo=None, chave=None):
                 for _, l in pares]
 
     # ---------------- Senha ----------------
+
+    # ---------------- Proteção dos formulários (CSRF) ----------------
+
+    def token_csrf():
+        """Um segredo por sessão, que vai escondido em cada formulário. Outro site
+        não consegue lê-lo, então não consegue enviar formulários em seu nome."""
+        if "csrf" not in session:
+            session["csrf"] = secrets.token_urlsafe(32)
+        return session["csrf"]
+
+    @app.before_request
+    def conferir_csrf():
+        if request.method != "POST":
+            return None
+        esperado = session.get("csrf", "")
+        if not esperado or not compare_digest(request.form.get("csrf", ""), esperado):
+            return render_template("expirou.html"), 400
+        return None
+
+    @app.after_request
+    def cabecalhos_de_seguranca(resposta):
+        resposta.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resposta.headers.setdefault("X-Frame-Options", "DENY")
+        resposta.headers.setdefault("Referrer-Policy", "same-origin")
+        resposta.headers.setdefault("Content-Security-Policy", POLITICA_DE_CONTEUDO)
+        return resposta
 
     @app.before_request
     def pedir_senha():
@@ -1140,7 +1178,8 @@ def criar_app(senha, arquivo=None, chave=None):
                 "formatar_data": formatar_data, "formatar_mes": formatar_mes,
                 "formatar_mes_curto": formatar_mes_curto, "rotulo_dia": rotulo_dia,
                 "formatar_variacao": formatar_variacao, "quando_vence": quando_vence,
-                "formatar_numero": formatar_numero}
+                "formatar_numero": formatar_numero,
+        "campo_csrf": lambda: Markup('<input type="hidden" name="csrf" value="{}">').format(token_csrf())}
 
     return app
 

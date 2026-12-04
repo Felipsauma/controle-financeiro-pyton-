@@ -10,6 +10,7 @@
     Desmarque o que não quiser importar. Os que parecem já estar na lista vêm desmarcados.
   </p>
   <form method="post" action="{{ url_for('confirmar_importacao') }}">
+    {{ campo_csrf() }}
     <input type="hidden" name="quantidade" value="{{ itens|length }}">
     <input type="hidden" name="conta" value="{{ conta.id if conta else '' }}">
     <div class="lista">

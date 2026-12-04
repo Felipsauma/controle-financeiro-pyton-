@@ -13,6 +13,7 @@
 
   <form class="formulario" method="post"
         action="{{ url_for('salvar_edicao', ident=ident) if editando else url_for('criar') }}">
+    {{ campo_csrf() }}
     <input type="hidden" name="voltar" value="{{ voltar }}">
 
     <div class="tipos">
@@ -100,6 +101,7 @@
 
   {% if editando %}
     <form class="remover" method="post" action="{{ url_for('remover', ident=ident) }}">
+      {{ campo_csrf() }}
       <input type="hidden" name="voltar" value="{{ voltar }}">
       {% if recorrente %}
         <label class="opcao"><input type="checkbox" name="parar"> <span>Parar de criá-lo nos próximos meses</span></label>

@@ -11,6 +11,7 @@
   </p>
   {% if erros %}<div class="aviso aviso-erro" role="alert">Confira os valores marcados abaixo.</div>{% endif %}
   <form class="formulario" method="post">
+    {{ campo_csrf() }}
     <div class="lista">
       {% for categoria, texto in campos.items() %}
         <label class="orcamento-linha{{ ' com-erro' if categoria in erros }}">

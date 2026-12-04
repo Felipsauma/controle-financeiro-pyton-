@@ -34,18 +34,21 @@
         {% else %}Faltam {{ formatar_reais(item.falta) }}.{% endif %}
       </p>
       <form class="meta-acoes" method="post" action="{{ url_for('movimentar', identificador=m.id) }}">
+        {{ campo_csrf() }}
         <input name="valor" inputmode="decimal" placeholder="Valor" aria-label="Valor para {{ m.nome }}" autocomplete="off">
         <button class="botao-pequeno" type="submit" name="acao" value="guardar">Guardar</button>
         <button class="botao-pequeno secundario" type="submit" name="acao" value="retirar">Retirar</button>
       </form>
       <form method="post" action="{{ url_for('movimentar', identificador=m.id) }}"
-            onsubmit="return confirm('Remover esta meta?')">
+            data-confirmar="Remover esta meta?">
+        {{ campo_csrf() }}
         <button class="botao-texto perigo-texto" type="submit" name="acao" value="remover">Remover meta</button>
       </form>
     </section>
   {% endfor %}
 
   <form class="formulario painel" method="post">
+    {{ campo_csrf() }}
     <h2>Nova meta</h2>
     {% if erro %}<div class="aviso aviso-erro" role="alert">{{ erro }}</div>{% endif %}
     <label class="campo">Para quê?

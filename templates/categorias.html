@@ -28,13 +28,14 @@
               <span class="suave pequeno">Editar</span>
             </summary>
             <form method="post">
+              {{ campo_csrf() }}
               <input type="hidden" name="tipo" value="{{ tipo }}">
               <input type="hidden" name="nome" value="{{ nome }}">
               {{ escolher_icone(tipo, icone) }}
               <div class="linha-botoes">
                 <button class="botao-pequeno" type="submit" name="acao" value="icone">Trocar ícone</button>
                 <button class="botao-texto perigo-texto" type="submit" name="acao" value="remover"
-                        onclick="return confirm('Remover esta categoria?')">Remover categoria</button>
+                        data-confirmar="Remover esta categoria?">Remover categoria</button>
               </div>
             </form>
           </details>
@@ -43,6 +44,7 @@
       <details class="categoria-nova">
         <summary class="botao secundario botao-largo">Nova categoria de {{ tipo }}</summary>
         <form class="formulario painel" method="post">
+          {{ campo_csrf() }}
           <input type="hidden" name="tipo" value="{{ tipo }}">
           <input type="hidden" name="acao" value="adicionar">
           <label class="campo">Nome

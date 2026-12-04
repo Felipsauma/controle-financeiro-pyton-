@@ -237,6 +237,7 @@
               </a>
               <span class="valor despesa">{{ formatar_reais(item.l.valor) }}</span>
               <form method="post" action="{{ url_for('marcar_como_pago', ident=item.ident) }}">
+                {{ campo_csrf() }}
                 <input type="hidden" name="voltar" value="{{ aqui }}">
                 <button class="botao-pequeno" type="submit">Paguei</button>
               </form>

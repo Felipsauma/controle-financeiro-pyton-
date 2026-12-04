@@ -23,7 +23,8 @@
           </span>
           <span class="valor {{ r.tipo }}">{{ "+" if r.tipo == "receita" else "−" }} {{ formatar_reais(r.valor) }}</span>
           <form method="post" action="{{ url_for('parar', identificador=r.id) }}"
-                onsubmit="return confirm('Parar de repetir este lançamento? Os que já foram criados continuam na lista.')">
+                data-confirmar="Parar de repetir este lançamento? Os que já foram criados continuam na lista.">
+            {{ campo_csrf() }}
             <button class="botao-texto" type="submit">Parar</button>
           </form>
         </div>

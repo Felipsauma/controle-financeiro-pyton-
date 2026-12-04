@@ -40,6 +40,7 @@
   {% endif %}
 
   <form class="formulario painel" method="post">
+    {{ campo_csrf() }}
     <h2>Nova conta ou cartão</h2>
     {% if erro %}<div class="aviso aviso-erro" role="alert">{{ erro }}</div>{% endif %}
     <label class="campo">Nome

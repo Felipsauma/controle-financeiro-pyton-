@@ -29,6 +29,32 @@ from app_web import (
 )
 from financas import carregar_dados, mes_atual, somar_meses
 
+import os
+import re
+from unittest import mock
+
+from flask.testing import FlaskClient
+
+
+class ClienteComToken(FlaskClient):
+    """Cliente de teste que manda o token CSRF em todo POST, como o navegador
+    faz com o campo escondido dos formulários."""
+
+    def post(self, *args, **kwargs):
+        with self.session_transaction() as sessao:
+            token = sessao.setdefault("csrf", "token-de-teste")
+        dados = kwargs.setdefault("data", {})
+        if isinstance(dados, dict):
+            dados.setdefault("csrf", token)
+        return super().post(*args, **kwargs)
+
+
+def cliente_de(app):
+    app.config["TESTING"] = True
+    app.test_client_class = ClienteComToken
+    return app.test_client()
+
+
 SENHA = "segredo"
 RESUMO = resumo_da_senha(SENHA)  # calculado uma vez só: o scrypt é lento de propósito
 
@@ -37,9 +63,8 @@ class TesteSite(unittest.TestCase):
     def setUp(self):
         self.pasta = tempfile.TemporaryDirectory()
         self.arquivo = Path(self.pasta.name) / "gastos.db"
-        app = criar_app(RESUMO, self.arquivo)
-        app.config["TESTING"] = True
-        self.cliente = app.test_client()
+        self.app = criar_app(RESUMO, self.arquivo)
+        self.cliente = cliente_de(self.app)
 
     def tearDown(self):
         self.pasta.cleanup()
@@ -85,15 +110,15 @@ class TesteSite(unittest.TestCase):
     def test_continua_conectado_quando_o_programa_reabre(self):
         # Mesma chave = o cookie de quem entrou continua valendo
         guardada = RESUMO
-        primeira = criar_app(guardada, self.arquivo, chave="mesma-chave").test_client()
+        primeira = cliente_de(criar_app(guardada, self.arquivo, chave="mesma-chave"))
         primeira.post("/entrar", data={"senha": SENHA})
         cookie = primeira.get_cookie("session").value
 
-        segunda = criar_app(guardada, self.arquivo, chave="mesma-chave").test_client()
+        segunda = cliente_de(criar_app(guardada, self.arquivo, chave="mesma-chave"))
         segunda.set_cookie("session", cookie)
         self.assertEqual(segunda.get("/").status_code, 200)
 
-        outra_chave = criar_app(guardada, self.arquivo, chave="outra-chave").test_client()
+        outra_chave = cliente_de(criar_app(guardada, self.arquivo, chave="outra-chave"))
         outra_chave.set_cookie("session", cookie)
         self.assertEqual(outra_chave.get("/").status_code, 302)
 
@@ -394,6 +419,46 @@ class TesteSite(unittest.TestCase):
         for pagina in ("/cofrinho", "/pagar", "/contas", "/metas", "/importar", "/mais", "/categorias",
                        "/orcamentos", "/recorrentes", "/guilhoche.svg"):
             self.assertEqual(self.cliente.get(pagina).status_code, 200, pagina)
+
+    # ---------------- Segurança ----------------
+
+    def test_post_sem_token_e_recusado(self):
+        self.entrar()
+        # Cliente comum (não o ClienteComToken): manda o cookie da sessão, mas não o token
+        sem_token = FlaskClient(self.app, self.app.response_class)
+        sem_token.set_cookie("session", self.cliente.get_cookie("session").value)
+        resposta = sem_token.post("/novo", data={"tipo": "despesa", "valor": "10", "descricao": "x",
+                                                 "categoria_despesa": "Lazer"})
+        self.assertEqual(resposta.status_code, 400)
+        self.assertIn("A página expirou", resposta.get_data(as_text=True))
+        self.assertEqual(self.dados()["lancamentos"], [])
+
+    def test_post_com_token_errado_e_recusado(self):
+        self.entrar()
+        resposta = self.cliente.post("/novo", data={"csrf": "chutado", "tipo": "despesa", "valor": "10",
+                                                    "descricao": "x", "categoria_despesa": "Lazer"})
+        self.assertEqual(resposta.status_code, 400)
+
+    def test_formularios_tem_o_campo_do_token(self):
+        self.entrar()
+        self.assertIn('name="csrf"', self.cliente.get("/novo").get_data(as_text=True))
+        pasta = Path(__file__).parent / "templates"
+        for arquivo in pasta.glob("*.html"):
+            texto = arquivo.read_text(encoding="utf-8")
+            self.assertEqual(texto.count('method="post"'), texto.count("campo_csrf()"), arquivo.name)
+            self.assertIsNone(re.search(r"\son(click|submit)=", texto), arquivo.name)
+
+    def test_cabecalhos_de_seguranca(self):
+        resposta = self.cliente.get("/entrar")
+        self.assertEqual(resposta.headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(resposta.headers["X-Frame-Options"], "DENY")
+        self.assertIn("frame-ancestors 'none'", resposta.headers["Content-Security-Policy"])
+
+    def test_cookie_seguro_com_https(self):
+        with mock.patch.dict(os.environ, {"CONTROLE_HTTPS": "1"}):
+            app = criar_app(RESUMO, self.arquivo)
+        self.assertTrue(app.config["SESSION_COOKIE_SECURE"])
+        self.assertFalse(criar_app(RESUMO, self.arquivo).config["SESSION_COOKIE_SECURE"])
 
     # ---------------- Exportar e arquivos estragados ----------------
 

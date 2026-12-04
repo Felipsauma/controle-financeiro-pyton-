@@ -79,6 +79,7 @@
   <p class="ajuda">Uma cópia dos dados é guardada todo dia na pasta "backups", ao lado do programa (os últimos 30 dias).</p>
 
   <form method="post" action="{{ url_for('sair') }}">
+    {{ campo_csrf() }}
     <button class="botao secundario botao-largo" type="submit">Sair (pedir a senha de novo)</button>
   </form>
 {% endblock %}

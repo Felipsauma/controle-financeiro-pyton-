@@ -29,6 +29,7 @@
     </dl>
 
     <form class="formulario painel" method="post">
+      {{ campo_csrf() }}
       <h2>Guardar ou retirar</h2>
       {% if erro %}<div class="aviso aviso-erro" role="alert">{{ erro }}</div>{% endif %}
       <label class="valor-campo">
@@ -67,7 +68,8 @@
               {{ "+" if m.valor > 0 else "−" }} {{ formatar_reais(m.valor|abs) }}
             </span>
             <form method="post" action="{{ url_for('apagar_movimento', identificador=m.id) }}"
-                  onsubmit="return confirm('Apagar este movimento do histórico?')">
+                  data-confirmar="Apagar este movimento do histórico?">
+              {{ campo_csrf() }}
               <button class="botao-texto" type="submit" aria-label="Apagar {{ m.descricao }}" title="Apagar do histórico">✕</button>
             </form>
           </div>

@@ -17,6 +17,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;600;700&family=Bodoni+Moda:opsz,wght@6..96,500;6..96,700&display=swap">
   <link rel="stylesheet" href="{{ url_for('static', filename='estilo.css') }}">
+  <script src="{{ url_for('static', filename='confirmar.js') }}" defer></script>
   <title>{% block titulo %}Controle de Gastos{% endblock %}</title>
 </head>
 <body class="{% block classe %}{% endblock %}">
@@ -43,6 +44,7 @@
       {% endfor %}
       <a class="lateral-item" href="{{ url_for('exportar', mes='todos') }}">Exportar para o Excel</a>
       <form class="lateral-sair" method="post" action="{{ url_for('sair') }}">
+        {{ campo_csrf() }}
         <button class="botao-texto" type="submit">Sair</button>
       </form>
     </nav>
@@ -54,6 +56,7 @@
         <div class="aviso aviso-ok aviso-com-botao" role="status">
           <span>{{ texto }}</span>
           <form method="post" action="{{ url_for('desfazer') }}">
+            {{ campo_csrf() }}
             <input type="hidden" name="voltar" value="{{ request.args.get('mes', '') }}">
             <button class="botao-texto" type="submit">Desfazer</button>
           </form>

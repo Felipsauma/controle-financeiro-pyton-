@@ -37,7 +37,8 @@
   </section>
 
   <form method="post" action="{{ url_for('remover_conta_web', identificador=conta.id) }}"
-        onsubmit="return confirm('Remover esta conta? Os lançamentos dela continuam na lista.')">
+        data-confirmar="Remover esta conta? Os lançamentos dela continuam na lista.">
+    {{ campo_csrf() }}
     <button class="botao perigo botao-largo" type="submit">Remover {{ conta.nome }}</button>
   </form>
 {% endblock %}

@@ -11,6 +11,7 @@
   </p>
   {% if erro %}<div class="aviso aviso-erro" role="alert">{{ erro }}</div>{% endif %}
   <form class="formulario painel" method="post" enctype="multipart/form-data">
+    {{ campo_csrf() }}
     <label class="campo">Arquivo do extrato
       <input type="file" name="extrato" accept=".ofx,.csv,.txt" required>
     </label>
