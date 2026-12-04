@@ -57,7 +57,7 @@
           <span>{{ texto }}</span>
           <form method="post" action="{{ url_for('desfazer') }}">
             {{ campo_csrf() }}
-            <input type="hidden" name="voltar" value="{{ request.args.get('mes', '') }}">
+            <input type="hidden" name="voltar" value="{{ (request.args.get('mes') or 'atual') if request.endpoint == 'extrato' else 'inicio' }}">
             <button class="botao-texto" type="submit">Desfazer</button>
           </form>
         </div>

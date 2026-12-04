@@ -12,7 +12,7 @@ import io
 import json
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 try:
@@ -266,21 +266,21 @@ class TesteSite(unittest.TestCase):
         self.entrar()
         self.adicionar(descricao="Padaria")
         self.adicionar(descricao="Cinema", categoria_despesa="Lazer")
-        pagina = self.cliente.get("/?q=padaria").get_data(as_text=True)
+        pagina = self.cliente.get("/extrato?q=padaria").get_data(as_text=True)
         self.assertIn("Padaria", pagina)
         self.assertNotIn("Cinema", pagina)
 
     def test_lancamento_futuro_aparece_como_agendado(self):
         self.entrar()
         self.adicionar(data=f"{date.today().year + 1}-01-10")
-        pagina = self.cliente.get("/?mes=todos").get_data(as_text=True)
+        pagina = self.cliente.get("/extrato?mes=todos").get_data(as_text=True)
         self.assertIn("agendado", pagina)
         self.assertIn("Com os agendados", pagina)
 
     def test_mes_invalido_na_endereco_vira_o_mes_atual(self):
         self.entrar()
-        self.assertEqual(self.cliente.get("/?mes=abc").status_code, 200)
-        self.assertEqual(self.cliente.get("/?mes=2026-13").status_code, 200)
+        self.assertEqual(self.cliente.get("/extrato?mes=abc").status_code, 200)
+        self.assertEqual(self.cliente.get("/extrato?mes=2026-13").status_code, 200)
 
     def test_mes_fora_do_calendario_nao_quebra(self):
         self.entrar()
@@ -288,8 +288,51 @@ class TesteSite(unittest.TestCase):
                                            "vencimento": "10"})
         cartao = self.dados()["contas"][0]
         for mes in ("0000-01", "9999-12"):
-            self.assertEqual(self.cliente.get(f"/?mes={mes}").status_code, 200, mes)
+            self.assertEqual(self.cliente.get(f"/extrato?mes={mes}").status_code, 200, mes)
             self.assertEqual(self.cliente.get(f"/contas/{cartao['id']}?fatura={mes}").status_code, 200, mes)
+
+    # ---------------- Início e Extrato ----------------
+
+    def test_mes_ou_busca_no_inicio_vao_para_o_extrato(self):
+        self.entrar()
+        resposta = self.cliente.get("/?mes=2026-10")
+        self.assertEqual(resposta.status_code, 302)
+        self.assertIn("/extrato?mes=2026-10", resposta.headers["Location"])
+        self.assertIn("/extrato?q=uber", self.cliente.get("/?q=uber").headers["Location"])
+
+    def test_inicio_mostra_so_os_ultimos_5(self):
+        self.entrar()
+        for i in range(1, 8):  # Gasto 7 é hoje, Gasto 1 foi há 6 dias
+            self.adicionar(descricao=f"Gasto {i}", data=(date.today() - timedelta(days=7 - i)).isoformat())
+        pagina = self.cliente.get("/").get_data(as_text=True)
+        self.assertIn("Gasto 7", pagina)
+        self.assertNotIn("Gasto 2<", pagina)
+        self.assertIn('href="/extrato"', pagina)
+
+    def test_livre_negativo_aparece_em_alerta(self):
+        self.entrar()
+        self.adicionar(valor="500", data=date.today().isoformat())
+        pagina = self.cliente.get("/").get_data(as_text=True)
+        self.assertIn("Livre até o salário", pagina)
+        self.assertIn("negativo", pagina)
+        self.assertNotIn("por dia", pagina)
+
+    def test_livre_positivo_mostra_por_dia(self):
+        self.entrar()
+        self.adicionar(tipo="receita", valor="900", descricao="Pix", categoria_receita="Outros",
+                       data=date.today().isoformat())
+        self.assertIn("por dia", self.cliente.get("/").get_data(as_text=True))
+
+    def test_depois_de_editar_volta_para_onde_estava(self):
+        self.entrar()
+        self.adicionar(data="2026-10-15")
+        l = self.dados()["lancamentos"][0]
+        campos = {"tipo": "despesa", "valor": "30", "descricao": "Jantar",
+                  "categoria_despesa": "Alimentação", "data": "2026-10-15"}
+        resposta = self.cliente.post(f"/editar/{l['id']}", data=dict(campos, voltar="2026-10"))
+        self.assertIn("/extrato?mes=2026-10", resposta.headers["Location"])
+        resposta = self.cliente.post(f"/editar/{l['id']}", data=dict(campos, voltar=""))
+        self.assertTrue(resposta.headers["Location"].endswith("/"), resposta.headers["Location"])
 
     # ---------------- Orçamentos, recorrentes, categorias ----------------
 
@@ -299,7 +342,7 @@ class TesteSite(unittest.TestCase):
         self.assertEqual(self.dados()["orcamentos"], {"Lazer": 300.0})
 
         self.adicionar(descricao="Show", valor="350", categoria_despesa="Lazer")
-        pagina = self.cliente.get(f"/?mes={mes_atual()}").get_data(as_text=True)
+        pagina = self.cliente.get(f"/extrato?mes={mes_atual()}").get_data(as_text=True)
         self.assertIn("Passou R$ 50,00", pagina)
 
     def test_orcamento_invalido_nao_salva_nada(self):
@@ -412,7 +455,7 @@ class TesteSite(unittest.TestCase):
         anterior = somar_meses(mes, -1)
         self.adicionar(valor="100", data=f"{anterior}-10")
         self.adicionar(valor="150", data=f"{mes}-01")
-        pagina = self.cliente.get(f"/?mes={mes}").get_data(as_text=True)
+        pagina = self.cliente.get(f"/extrato?mes={mes}").get_data(as_text=True)
         self.assertIn("50% a mais que em", pagina)
 
     def test_cofrinho(self):
@@ -421,8 +464,10 @@ class TesteSite(unittest.TestCase):
         self.cliente.post("/cofrinho", data={"acao": "guardar", "valor": "300", "descricao": "Reserva"})
         self.assertEqual(self.dados()["cofrinho"][0]["valor"], 300.0)
         pagina = self.cliente.get("/").get_data(as_text=True)
-        self.assertIn("R$ 300,00 guardados", pagina)
-        self.assertIn("R$ 700,00 livres para gastar", pagina)
+        self.assertIn("Guardado", pagina)
+        self.assertIn("R$ 300,00", pagina)
+        self.assertIn("Livre até o salário", pagina)
+        self.assertIn("R$ 700,00", pagina)
 
         resposta = self.cliente.post("/cofrinho", data={"acao": "retirar", "valor": "500"})
         self.assertIn("Só há R$ 300,00 no cofrinho", resposta.get_data(as_text=True))

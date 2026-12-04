@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block classe %}pagina-extrato{% endblock %}
+{% from "_macros.html" import lista_por_dia with context %}
+{% set aqui = mes or "todos" %}
+{% set periodo = "no mês" if mes else "no total" %}
+
+{% block titulo %}Extrato{% endblock %}
+
+{% block topo %}
+  {% if mes %}
+    <a class="seta" href="{{ url_for('extrato', mes=anterior) }}" aria-label="Mês anterior">‹</a>
+    <h1>{{ formatar_mes(mes) }}</h1>
+    <a class="seta" href="{{ url_for('extrato', mes=seguinte) }}" aria-label="Próximo mês">›</a>
+  {% else %}
+    <span class="espaco"></span>
+    <h1>Todos os meses</h1>
+    <span class="espaco"></span>
+  {% endif %}
+{% endblock %}
+
+{% block conteudo %}
+<div class="extrato">
+
+  <section class="extrato-resumo" aria-label="Resumo {{ periodo }}">
+    <dl class="numeros">
+      <div><dt>Entrou</dt><dd class="receita">+ {{ formatar_reais(totais.receita) }}</dd></div>
+      <div><dt>Saiu</dt><dd>− {{ formatar_reais(totais.despesa) }}</dd></div>
+      {% set sobra = totais.receita - totais.despesa %}
+      <div><dt>{{ "Sobrou" if sobra >= 0 else "Faltou" }}</dt><dd{{ ' class=negativo' if sobra < 0 }}>{{ formatar_reais(sobra|abs) }}</dd></div>
+    </dl>
+    {% if rosca and rosca.receita %}
+      {# Quanto da receita já foi gasto #}
+      <div class="barra-uso{{ ' estourou' if rosca.sobra < 0 }}" role="img"
+           aria-label="{% if rosca.sobra >= 0 %}{{ rosca.parte_gasta|round|int }}% da receita foi gasto{% else %}As despesas passaram da receita{% endif %}">
+        <span style="width: {{ [rosca.parte_gasta, 100]|min }}%"></span>
+      </div>
+      <p class="suave pequeno">
+        {% if rosca.sobra >= 0 %}{{ rosca.parte_gasta|round|int }}% do que entrou já foi gasto.
+        {% else %}Saiu {{ formatar_reais(-rosca.sobra) }} a mais do que entrou.{% endif %}
+      </p>
+    {% endif %}
+    {% if previsto != saldo %}
+      <p class="pequeno">Com os agendados e as contas a pagar, o saldo fica {{ formatar_saldo(previsto) }}.</p>
+    {% endif %}
+    {% if variacao_despesas is not none %}
+      {% set mes_passado = formatar_mes(anterior).split(" ")[0]|lower %}
+      <p class="pequeno">
+        {% if variacao_despesas >= 0.5 %}Você gastou {{ formatar_variacao(variacao_despesas) }} a mais que em {{ mes_passado }}.
+        {% elif variacao_despesas <= -0.5 %}Você gastou {{ formatar_variacao(variacao_despesas) }} a menos que em {{ mes_passado }}.
+        {% else %}Você gastou o mesmo que em {{ mes_passado }}.{% endif %}
+      </p>
+    {% endif %}
+    {% if resumo %}
+      <dl class="detalhes">
+        <div><dt>Gasto médio por dia</dt><dd>{{ formatar_reais(resumo.por_dia) if resumo.por_dia is not none else "o mês ainda não começou" }}</dd></div>
+        <div><dt>Maior despesa</dt><dd>{% if resumo.maior %}{{ formatar_reais(resumo.maior.valor) }}, {{ resumo.maior.descricao }}{% else %}nenhuma{% endif %}</dd></div>
+      </dl>
+    {% endif %}
+    <p class="periodo">
+      {% if mes %}<a href="{{ url_for('extrato', mes='todos') }}">Ver todos os meses</a>
+      {% else %}<a href="{{ url_for('extrato') }}">Voltar ao mês atual</a>{% endif %}
+    </p>
+  </section>
+
+  <section class="secao extrato-lista" aria-labelledby="titulo-lancamentos">
+    <div class="secao-cabeca">
+      <h2 id="titulo-lancamentos">Lançamentos</h2>
+      <a href="{{ url_for('exportar', mes=aqui) }}">Exportar</a>
+    </div>
+    <form class="busca" method="get" action="{{ url_for('extrato') }}" role="search">
+      <input type="hidden" name="mes" value="{{ aqui }}">
+      <input type="search" name="q" value="{{ busca }}" placeholder="Buscar descrição ou categoria"
+             autocomplete="off" aria-label="Buscar">
+    </form>
+    {% if itens %}
+      {{ lista_por_dia(itens, aqui) }}
+    {% else %}
+      <p class="vazio">
+        {% if busca %}Nada encontrado para "{{ busca }}".
+        {% elif mes %}Nenhum lançamento neste mês. Toque em + para lançar.
+        {% else %}Nenhum lançamento ainda. Toque em + para lançar o primeiro.{% endif %}
+      </p>
+    {% endif %}
+  </section>
+
+  <div class="extrato-lado">
+    <section class="secao" aria-labelledby="titulo-categorias">
+      <div class="secao-cabeca">
+        <h2 id="titulo-categorias">Para onde foi o dinheiro</h2>
+        <a href="{{ url_for('orcamentos') }}">Orçamentos</a>
+      </div>
+      {% if not mes %}<p class="suave pequeno">Escolha um mês para comparar com o orçamento.</p>{% endif %}
+      <ul class="categorias">
+        {% for b in barras %}
+          <li class="categoria-linha {{ b.situacao }}" style="--cor: {{ b.cor }}">
+            <div class="categoria-topo">
+              <span class="cat">{{ b.nome }}</span>
+              <span class="valor">{{ formatar_reais(b.gasto) }}</span>
+            </div>
+            <div class="trilho"><div class="preenchido" style="width: {{ b.largura }}%"></div></div>
+            <div class="categoria-rodape">
+              <span>{{ b.texto }}</span>
+              {% if b.aviso %}
+                <span class="aviso-orcamento">{{ b.aviso }}</span>
+              {% elif b.variacao is not none and b.variacao|abs >= 1 %}
+                <span class="variacao {{ 'subiu' if b.variacao > 0 else 'caiu' }}">
+                  {{ "▲" if b.variacao > 0 else "▼" }} {{ formatar_variacao(b.variacao) }}
+                  <span class="sr">{{ "a mais" if b.variacao > 0 else "a menos" }} que no mês anterior</span>
+                </span>
+              {% endif %}
+            </div>
+          </li>
+        {% else %}
+          <li class="vazio">Nenhuma despesa neste período.</li>
+        {% endfor %}
+      </ul>
+    </section>
+
+    <section class="secao" aria-labelledby="titulo-evolucao">
+      <div class="secao-cabeca">
+        <h2 id="titulo-evolucao">Últimos 6 meses</h2>
+        <div class="legenda">
+          <span><span class="ponto receita"></span>Entrou</span>
+          <span><span class="ponto despesa"></span>Saiu</span>
+        </div>
+      </div>
+      <div class="grafico">
+        {% for m in evolucao %}
+          <a class="coluna{{ ' destaque' if m.destaque }}" href="{{ url_for('extrato', mes=m.mes) }}"
+             aria-label="{{ formatar_mes(m.mes) }}: entrou {{ formatar_reais(m.valores.receita) }}, saiu {{ formatar_reais(m.valores.despesa) }}">
+            <span class="barras">
+              <span class="b receita" style="height: {{ m.alturas.receita }}%"></span>
+              <span class="b despesa" style="height: {{ m.alturas.despesa }}%"></span>
+            </span>
+            <span class="rotulo-mes">{{ m.rotulo }}</span>
+          </a>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+
+</div>
+{% endblock %}

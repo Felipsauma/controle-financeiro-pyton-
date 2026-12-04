@@ -91,6 +91,7 @@ from financas import (
     icone_da_categoria,
     ler_extrato,
     limite_disponivel,
+    livre_ate,
     manter_extras,
     marcar_pago,
     mes_atual,
@@ -103,6 +104,7 @@ from financas import (
     parcelas_seguintes,
     parece_ja_lancado,
     progresso_da_meta,
+    proximo_salario,
     recorrente_do_lancamento,
     remover_categoria,
     remover_conta,
@@ -116,6 +118,7 @@ from financas import (
     totais_por_mes,
     totais_por_tipo,
     total_guardado,
+    ultimo_salario,
     validar_data,
     validar_valor,
     variacao,
@@ -517,13 +520,15 @@ def criar_app(senha, arquivo=None, chave=None):
               "erro")
         return None
 
-    def voltar_para(data=None):
-        """Mês para onde voltar depois de salvar: o do lançamento salvo, para a
-        pessoa ver onde ele foi parar (a não ser que estivesse vendo todos os meses)."""
-        voltar = request.values.get("voltar")
+    def destino_de_volta(data=None):
+        """Para onde ir depois de salvar: o Extrato do mês, se a pessoa veio de lá
+        (o campo "voltar" traz o mês ou "todos"); senão, o Início."""
+        voltar = request.values.get("voltar", "")
+        if voltar in ("", "inicio"):
+            return url_for("inicio")
         if voltar == "todos":
-            return "todos"
-        return data[:7] if data else ler_mes(voltar)
+            return url_for("extrato", mes="todos")
+        return url_for("extrato", mes=data[:7] if data else ler_mes(voltar))
 
     def itens_da_lista(dados, pares):
         """Prepara os lançamentos para as listas das páginas (ícone, cor, conta...)."""
@@ -630,6 +635,47 @@ def criar_app(senha, arquivo=None, chave=None):
 
     @app.route("/")
     def inicio():
+        # Links antigos com mês ou busca agora são do Extrato
+        if request.args.get("mes") or request.args.get("q"):
+            return redirect(url_for("extrato", **request.args))
+        dados = ler_dados()
+        hoje = date.today()
+        lancamentos = dados["lancamentos"]
+
+        # Régua do mês: do último salário até o próximo, com o que ainda está livre
+        proximo = proximo_salario(dados, hoje)
+        ultimo = ultimo_salario(dados, hoje)
+        livre = livre_ate(dados, proximo)
+        dias_restantes = max((proximo - hoje).days, 1)
+        dias_no_periodo = max((proximo - ultimo).days, 1)
+        posicao = min(max((hoje - ultimo).days / dias_no_periodo * 100, 0), 100)
+
+        # Contas a pagar: as atrasadas e as que vencem nos próximos dias
+        limite_aviso = (hoje + timedelta(days=DIAS_PARA_AVISAR)).isoformat()
+        pendentes = contas_a_pagar(lancamentos)
+        a_pagar = [par for par in pendentes if par[1]["data"] <= limite_aviso]
+
+        # Os últimos lançamentos até hoje (os agendados ficam no Extrato)
+        recentes = [par for par in filtrar(lancamentos) if not eh_futuro(par[1], hoje)][:5]
+
+        return render_template(
+            "inicio.html",
+            livre=livre,
+            por_dia=livre / dias_restantes,
+            dias_restantes=dias_restantes,
+            proximo=proximo,
+            ultimo=ultimo,
+            posicao=round(posicao, 1),
+            saldo=calcular_saldo(lancamentos, ate=hoje),
+            guardado=total_guardado(dados),
+            a_pagar=itens_da_lista(dados, a_pagar[:5]),
+            total_pendentes=len(pendentes),
+            recentes=itens_da_lista(dados, recentes),
+            tem_lancamentos=bool(lancamentos),
+        )
+
+    @app.get("/extrato")
+    def extrato():
         mes = ler_mes(request.args.get("mes"))
         busca = request.args.get("q", "").strip()
         dados = ler_dados()
@@ -640,11 +686,6 @@ def criar_app(senha, arquivo=None, chave=None):
         do_anterior = [l for _, l in filtrar(lancamentos, mes=somar_meses(mes, -1))] if mes else None
         totais = totais_por_tipo(do_mes)
         barras = barras_das_categorias(dados, do_mes, mes, do_anterior)
-
-        # Contas a pagar: as atrasadas e as que vencem nos próximos dias
-        limite_aviso = (hoje + timedelta(days=DIAS_PARA_AVISAR)).isoformat()
-        pendentes = contas_a_pagar(lancamentos)
-        a_pagar = [par for par in pendentes if par[1]["data"] <= limite_aviso]
 
         # Resumo do mês, para o livro-caixa da tela do computador
         resumo = None
@@ -665,14 +706,8 @@ def criar_app(senha, arquivo=None, chave=None):
                 "quantidade": len(do_mes),
             }
 
-        cartoes = []
-        for conta in dados["contas"]:
-            if conta["tipo"] == "cartao":
-                aberta = fatura(lancamentos, conta, mes_da_fatura(conta, hoje.isoformat()))
-                cartoes.append({"conta": conta, "fatura": aberta})
-
         return render_template(
-            "inicio.html",
+            "extrato.html",
             mes=mes,
             busca=busca,
             anterior=somar_meses(mes, -1) if mes else None,
@@ -687,13 +722,7 @@ def criar_app(senha, arquivo=None, chave=None):
             rosca=rosca(totais),
             evolucao=evolucao(lancamentos, mes or mes_atual()),
             itens=itens_da_lista(dados, filtrar(lancamentos, mes=mes, busca=busca)),
-            a_pagar=itens_da_lista(dados, a_pagar[:5]),
-            total_pendentes=len(pendentes),
-            cartoes=cartoes,
             resumo=resumo,
-            metas=[{"meta": m, **progresso_da_meta(m)} for m in dados["metas"]][:4],
-            no_cofrinho=saldo_do_cofrinho(dados),
-            guardado=total_guardado(dados),
         )
 
     # ---------------- Novo / editar / remover ----------------
@@ -777,14 +806,14 @@ def criar_app(senha, arquivo=None, chave=None):
                     flash(f"{tipo} adicionada em {parcelas} parcelas: {lancamento['descricao']}.", "ok")
                 else:
                     flash(f"{tipo} adicionada: {lancamento['descricao']}.", "ok")
-        return redirect(url_for("inicio", mes=voltar_para(lancamento["data"])))
+        return redirect(destino_de_volta(lancamento["data"]))
 
     @app.get("/editar/<int:ident>")
     def editar(ident):
         dados = ler_dados()
         l = achar_lancamento(dados, ident)
         if l is None:
-            return redirect(url_for("inicio", mes=voltar_para()))
+            return redirect(destino_de_volta())
         campos = {"tipo": l["tipo"], "descricao": l["descricao"], "valor": formatar_numero(l["valor"]),
                   "data": l["data"], "categoria": l["categoria"], "conta": l.get("conta", ""),
                   "pendente": esta_pendente(l)}
@@ -795,7 +824,7 @@ def criar_app(senha, arquivo=None, chave=None):
         with dados_do_arquivo() as dados:
             antigo = achar_lancamento(dados, ident)
             if antigo is None:
-                return redirect(url_for("inicio", mes=voltar_para()))
+                return redirect(destino_de_volta())
             recorrente = recorrente_do_lancamento(dados, antigo)
             try:
                 lancamento = ler_formulario(dados)
@@ -809,7 +838,7 @@ def criar_app(senha, arquivo=None, chave=None):
                 atualizar_recorrente(recorrente, lancamento)
             if salvar(dados):
                 flash("Lançamento atualizado.", "ok")
-        return redirect(url_for("inicio", mes=voltar_para(lancamento["data"])))
+        return redirect(destino_de_volta(lancamento["data"]))
 
     @app.post("/remover/<int:ident>")
     def remover(ident):
@@ -836,7 +865,7 @@ def criar_app(senha, arquivo=None, chave=None):
                     else:
                         texto = f"\"{l['descricao']}\" foi removido."
                     flash(texto, "desfazer" if "desfazer" in session else "ok")
-        return redirect(url_for("inicio", mes=voltar_para()))
+        return redirect(destino_de_volta())
 
     def guardar_para_desfazer(removidos, recorrente):
         """Guarda o que foi removido no cookie, para o botão "Desfazer".
@@ -851,7 +880,7 @@ def criar_app(senha, arquivo=None, chave=None):
         guardado = session.pop("desfazer", None)
         if not guardado:
             flash("Não há nada para desfazer.", "info")
-            return redirect(url_for("inicio", mes=voltar_para()))
+            return redirect(destino_de_volta())
         with dados_do_arquivo() as dados:
             existentes = {l.get("id") for l in dados["lancamentos"]}
             for l in guardado["lancamentos"]:
@@ -862,7 +891,7 @@ def criar_app(senha, arquivo=None, chave=None):
                 dados["recorrentes"].append(r)
             if salvar(dados):
                 flash("Pronto, voltou para a lista.", "ok")
-        return redirect(url_for("inicio", mes=voltar_para()))
+        return redirect(destino_de_volta())
 
     # ---------------- Contas a pagar ----------------
 
@@ -881,7 +910,7 @@ def criar_app(senha, arquivo=None, chave=None):
                     flash(f"\"{l['descricao']}\" foi paga e já entrou no saldo.", "ok")
         if request.form.get("de") == "pagar":
             return redirect(url_for("pagar"))
-        return redirect(url_for("inicio", mes=voltar_para()))
+        return redirect(destino_de_volta())
 
     # ---------------- Contas e cartões ----------------
 
@@ -1094,7 +1123,7 @@ def criar_app(senha, arquivo=None, chave=None):
                 flash(f"{len(novos)} lançamento(s) importado(s).", "ok")
             elif not novos:
                 flash("Nenhum lançamento foi marcado para importar.", "info")
-        return redirect(url_for("inicio", mes="todos"))
+        return redirect(url_for("extrato", mes="todos"))
 
     # ---------------- Orçamentos, recorrentes, categorias ----------------
 

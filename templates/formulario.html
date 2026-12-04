@@ -5,7 +5,7 @@
 {% block titulo %}{{ "Editar lançamento" if editando else "Novo lançamento" }}{% endblock %}
 
 {% block topo %}
-  {{ topo("Editar" if editando else "Novo lançamento", url_for('inicio', mes=voltar or none)) }}
+  {{ topo("Editar" if editando else "Novo lançamento", url_for('extrato', mes=voltar) if voltar and voltar != 'inicio' else url_for('inicio')) }}
 {% endblock %}
 
 {% block conteudo %}

@@ -63,7 +63,7 @@
         <tbody>
           {% for m in meses %}
             <tr>
-              <th scope="row"><a href="{{ url_for('inicio', mes=m.mes) }}">{{ formatar_mes_curto(m.mes) }}</a></th>
+              <th scope="row"><a href="{{ url_for('extrato', mes=m.mes) }}">{{ formatar_mes_curto(m.mes) }}</a></th>
               <td class="receita">{{ formatar_reais(m.receita) }}</td>
               <td class="despesa">{{ formatar_reais(m.despesa) }}</td>
               <td{{ ' class=negativo' if m.saldo < 0 }}>{{ formatar_saldo(m.saldo) }}</td>
