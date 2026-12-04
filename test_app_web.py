@@ -5,7 +5,7 @@ Como rodar:  python -m unittest -v
 (precisa do Flask instalado; sem ele, estes testes são pulados)
 
 Cada teste usa uma pasta temporária (apagada no final), então o seu
-gastos.json nunca é tocado.
+gastos.db nunca é tocado.
 """
 
 import io

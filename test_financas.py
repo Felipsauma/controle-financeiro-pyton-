@@ -4,7 +4,7 @@ Testes automáticos do núcleo (financas.py).
 Como rodar:  python -m unittest -v
 
 Cada teste usa uma pasta temporária (apagada no final), então o seu
-gastos.json nunca é tocado.
+gastos.db nunca é tocado.
 """
 
 import csv

@@ -1,8 +1,11 @@
 # Dados pessoais (cada pessoa tem o seu, criado automaticamente)
 gastos.json
+gastos.db
+gastos.db.migrando
+gastos-migrado.json
+gastos-corrompido-*
 config-web.json
 backups/
-gastos-corrompido-*.json
 *.json.tmp
 lancamentos*.csv
 

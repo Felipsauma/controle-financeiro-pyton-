@@ -1,31 +1,28 @@
 """
-Controle de Gastos Pessoais - versão para o navegador (Flask)
--------------------------------------------------------------
-As mesmas funções das outras versões, numa página feita para o celular:
-saldo, lançamentos (com busca, edição e remoção), orçamentos, gráficos,
-lançamentos recorrentes, categorias e exportação para o Excel. Só nesta
-versão: compras parceladas, contas a pagar, contas e cartões de crédito,
-metas de economia e importação do extrato do banco.
+Controle de Gastos Pessoais - o app, no navegador (Flask)
+---------------------------------------------------------
+Uma página feita para o celular: saldo, lançamentos (com busca, edição e
+remoção), orçamentos, gráficos, lançamentos recorrentes, categorias,
+compras parceladas, contas a pagar, contas e cartões de crédito, cofrinho,
+metas de economia, importação do extrato do banco e exportação para o Excel.
 
-O programa roda no computador e o celular abre a página pelo Wi-Fi. Como
-qualquer aparelho da rede consegue abrir o endereço, a página pede senha.
+As regras (calcular, validar...) ficam em financas.py, e os dados ficam no
+banco SQLite "gastos.db" (veja banco.py).
 
-As regras (salvar, calcular, validar...) ficam em financas.py e são as
-mesmas das outras versões. Os dados ficam em "gastos.json".
-
-Como rodar:
+Como rodar no computador:
     pip install flask
     python app_web.py
 (no Windows, também dá para só dar dois cliques em iniciar.bat)
 
 Depois abra no celular o endereço que aparece no terminal (o celular
-precisa estar no mesmo Wi-Fi). No iPhone, em Compartilhar > "Adicionar à
-Tela de Início", a página ganha um ícone e abre como um app.
+precisa estar no mesmo Wi-Fi). Para usar de qualquer lugar, o app pode
+ficar num servidor (PythonAnywhere): veja o README e o wsgi.py.
 
-Na primeira vez o programa pede para criar uma senha. Ela fica guardada
-(só um resumo dela, nunca a senha em si) em "config-web.json", então não é
-pedida de novo. Para trocar: python app_web.py --nova-senha
-A senha também pode vir da variável de ambiente CONTROLE_SENHA.
+Na primeira vez o programa pede para criar uma senha (mínimo de 8
+caracteres). Ela fica guardada (só um resumo dela, nunca a senha em si) em
+"config-web.json", então não é pedida de novo. Para trocar:
+python app_web.py --nova-senha. A senha também pode vir da variável de
+ambiente CONTROLE_SENHA, e a chave das sessões de CONTROLE_CHAVE.
 """
 
 import hashlib
