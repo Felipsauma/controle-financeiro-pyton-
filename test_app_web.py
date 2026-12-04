@@ -282,6 +282,15 @@ class TesteSite(unittest.TestCase):
         self.assertEqual(self.cliente.get("/?mes=abc").status_code, 200)
         self.assertEqual(self.cliente.get("/?mes=2026-13").status_code, 200)
 
+    def test_mes_fora_do_calendario_nao_quebra(self):
+        self.entrar()
+        self.cliente.post("/contas", data={"nome": "Nubank", "tipo": "cartao", "fechamento": "3",
+                                           "vencimento": "10"})
+        cartao = self.dados()["contas"][0]
+        for mes in ("0000-01", "9999-12"):
+            self.assertEqual(self.cliente.get(f"/?mes={mes}").status_code, 200, mes)
+            self.assertEqual(self.cliente.get(f"/contas/{cartao['id']}?fatura={mes}").status_code, 200, mes)
+
     # ---------------- Orçamentos, recorrentes, categorias ----------------
 
     def test_orcamentos(self):
@@ -385,7 +394,7 @@ class TesteSite(unittest.TestCase):
 
     def test_importar_quantidade_invalida(self):
         self.entrar()
-        for quantidade in ("abc", "-1", "99999999999"):
+        for quantidade in ("abc", "-1", "²", "99999999999"):
             resposta = self.cliente.post("/importar/confirmar", data={"quantidade": quantidade},
                                          follow_redirects=True)
             self.assertEqual(resposta.status_code, 200, quantidade)

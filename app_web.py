@@ -242,7 +242,8 @@ def quando_vence(iso):
     return f"vence em {formatar_data(iso)}"
 
 
-_FORMATO_MES = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
+# Meses de 1900 a 2999: fora disso, "mês anterior" e "próximo mês" sairiam do calendário
+_FORMATO_MES = re.compile(r"(19|2\d)\d{2}-(0[1-9]|1[0-2])")
 
 
 def ler_mes(texto):
@@ -1069,7 +1070,7 @@ def criar_app(senha, arquivo=None, chave=None):
             conta = conta_por_id(dados, request.form.get("conta", ""))
             novos = []
             texto = request.form.get("quantidade", "")
-            quantidade = min(int(texto), MAXIMO_IMPORTACAO) if texto.isdigit() else 0
+            quantidade = min(int(texto), MAXIMO_IMPORTACAO) if texto.isdecimal() else 0
             for i in range(quantidade):
                 if not request.form.get(f"incluir_{i}"):
                     continue
