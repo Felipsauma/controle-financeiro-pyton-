@@ -401,6 +401,10 @@ def carregar_dados(arquivo=None):
         return Dados(dados_vazios(), 0)
     try:
         conteudo, versao = banco.ler(arquivo)
+    except sqlite3.OperationalError:
+        # Banco travado por outro programa, disco cheio ou sem acesso: o banco
+        # está inteiro, então não pode ser tratado como estragado e renomeado
+        raise
     except sqlite3.DatabaseError:
         _guardar_backup(arquivo)  # renomeia e lança DadosCorrompidos
     dados = dados_vazios()

@@ -93,6 +93,9 @@ CREATE TABLE IF NOT EXISTS controle (
 );
 """
 
+# Quanto esperar (segundos) quando outro programa está usando o banco
+ESPERA_TRAVA = 10
+
 # Tabelas apagadas e regravadas a cada gravação (nomes fixos: nunca vêm de fora)
 TABELAS_DE_DADOS = ("lancamentos", "recorrentes", "contas", "metas", "cofrinho",
                     "categorias", "icones", "orcamentos")
@@ -108,7 +111,7 @@ class VersaoDiferente(Exception):
 
 def _conectar(caminho):
     """Abre o banco (criando as tabelas, se faltarem). Quem chama fecha."""
-    conexao = sqlite3.connect(str(caminho), timeout=10, isolation_level=None)
+    conexao = sqlite3.connect(str(caminho), timeout=ESPERA_TRAVA, isolation_level=None)
     try:
         conexao.row_factory = sqlite3.Row
         conexao.executescript(ESQUEMA)

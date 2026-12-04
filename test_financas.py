@@ -9,6 +9,7 @@ gastos.db nunca é tocado.
 
 import csv
 import json
+import sqlite3
 import tempfile
 import unittest
 from datetime import date
@@ -306,6 +307,19 @@ class TesteArquivo(ComPastaTemporaria):
         self.assertTrue(contexto.exception.backup.name.startswith("gastos-corrompido-"))
         self.assertEqual(contexto.exception.backup.suffix, ".db")
         self.assertEqual(contexto.exception.dados, dados_vazios())
+
+    def test_banco_travado_nao_e_tratado_como_estragado(self):
+        salvar_dados(dados_vazios(), self.arquivo)
+        outro = sqlite3.connect(str(self.arquivo), isolation_level=None)
+        self.addCleanup(outro.close)
+        outro.execute("BEGIN EXCLUSIVE")  # outro programa segurando o banco
+        with mock.patch("banco.ESPERA_TRAVA", 0.1):
+            with self.assertRaises(sqlite3.OperationalError):
+                carregar_dados(self.arquivo)
+        outro.execute("ROLLBACK")
+        self.assertTrue(self.arquivo.exists())  # continua no lugar, não virou "corrompido"
+        self.assertEqual(list(self.pasta.glob("gastos-corrompido-*")), [])
+        self.assertEqual(carregar_dados(self.arquivo), dados_vazios())
 
     def test_itens_invalidos_sao_ignorados_e_o_resto_aproveitado(self):
         bom = lancamento("despesa", 20, "2026-10-01", "Uber", "Transporte")
