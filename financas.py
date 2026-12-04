@@ -1058,10 +1058,6 @@ def movimentos_do_cofrinho(dados):
 
 
 # ----------------------------------------------------------------------
-# Importar o extrato do banco (OFX ou CSV)
-# ----------------------------------------------------------------------
-
-# ----------------------------------------------------------------------
 # Régua do mês: quanto ainda dá para gastar até o próximo salário
 # ----------------------------------------------------------------------
 
@@ -1098,6 +1094,10 @@ def livre_ate(dados, ate):
     antes = [l for l in dados["lancamentos"] if l["data"] < ate.isoformat()]
     return (_centavos(calcular_saldo(antes)) - _centavos(total_guardado(dados))) / 100
 
+
+# ----------------------------------------------------------------------
+# Importar o extrato do banco (OFX ou CSV)
+# ----------------------------------------------------------------------
 
 MAXIMO_IMPORTACAO = 500
 
