@@ -6,13 +6,13 @@ o usuário digita, calcular saldos e totais, orçamentos, categorias,
 lançamentos recorrentes e exportação para CSV.
 
 Quem usa este módulo:
-  - controle_gastos.py  (versão de terminal)
-  - app_gastos.py       (versão com janela)
+  - app_web.py          (o app, no navegador)
   - test_financas.py    (testes automáticos)
 
-Formato do arquivo gastos.json:
+Os dados ficam no banco SQLite gastos.db (veja banco.py). Para o resto do
+programa, eles são um dicionário:
   {
-    "lancamentos": [{"tipo": "despesa", "descricao": "Almoço", "valor": 25.9,
+    "lancamentos": [{"id": 12, "tipo": "despesa", "descricao": "Almoço", "valor": 25.9,
                      "categoria": "Alimentação", "data": "2026-10-15"}, ...],
     "orcamentos":  {"Lazer": 300.0, ...},          # limite mensal por categoria
     "recorrentes": [{"id": "9f2c...", "tipo": "receita", "descricao": "Salário",
@@ -34,7 +34,8 @@ Campos que um lançamento pode ter além dos básicos:
   "conta":      id da conta ou cartão
   "pendente":   true = conta a pagar que ainda não foi paga
 
-Sobre dinheiro: os valores ficam no arquivo como números com 2 casas, mas
+Sobre dinheiro: no banco, os valores ficam em centavos; no dicionário, como
+números com 2 casas. Mesmo assim,
 todas as somas são feitas em centavos (números inteiros), para não acumular
 os erros de arredondamento do float (0,1 + 0,2 dá exatamente 0,30).
 """
@@ -46,14 +47,18 @@ import math
 import os
 import re
 import shutil
+import sqlite3
 import unicodedata
 import uuid
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
-# Arquivo onde os dados são guardados (fica ao lado deste script)
-ARQUIVO = Path(__file__).parent / "gastos.json"
+import banco
+
+# Banco onde os dados são guardados: ao lado deste script, ou onde a
+# variável de ambiente CONTROLE_BANCO mandar (no servidor, por exemplo)
+ARQUIVO = Path(os.environ.get("CONTROLE_BANCO") or Path(__file__).parent / "gastos.db")
 
 TIPOS = ("despesa", "receita")
 # Categorias de quem começa do zero; depois cada pessoa pode criar e remover as suas
@@ -85,7 +90,7 @@ TIPOS_DE_CONTA = {"corrente": "Conta corrente", "dinheiro": "Dinheiro", "cartao"
 
 # Campos que ligam o lançamento a outras coisas e não aparecem no formulário
 CAMPOS_DE_LIGACAO = ("recorrente", "compra", "parcela")
-CAMPOS_EXTRAS = CAMPOS_DE_LIGACAO + ("conta", "pendente")
+CAMPOS_EXTRAS = ("id",) + CAMPOS_DE_LIGACAO + ("conta", "pendente")
 
 MAXIMO_PARCELAS = 48
 
@@ -131,8 +136,8 @@ class DadosCorrompidos(Exception):
 
 
 class DadosAlteradosPorFora(Exception):
-    """O arquivo mudou desde que foi carregado (por exemplo, pela outra versão do
-    programa aberta ao mesmo tempo). Salvar agora apagaria essas mudanças."""
+    """Os dados foram gravados por outro pedido depois de carregados.
+    Salvar agora apagaria essas mudanças."""
 
     def __init__(self):
         super().__init__("Os dados foram alterados por outro programa depois de carregados.")
@@ -144,22 +149,14 @@ def dados_vazios():
             "icones": {}, "contas": [], "metas": [], "cofrinho": []}
 
 
-# Como o arquivo estava na última vez que este programa o leu ou gravou:
-# {caminho: (data de modificação, tamanho)}. Serve para perceber se outro
-# programa mexeu nele no meio do caminho.
-_versoes = {}
+class Dados(dict):
+    """Os dados carregados do banco, lembrando a versão em que foram lidos
+    (salvar_dados usa isso para perceber se alguém gravou no meio do caminho).
+    É igual a um dicionário comum com o mesmo conteúdo."""
 
-
-def _versao(arquivo):
-    try:
-        info = arquivo.stat()
-    except FileNotFoundError:
-        return None
-    return info.st_mtime_ns, info.st_size
-
-
-def _lembrar_versao(arquivo):
-    _versoes[str(arquivo.resolve())] = _versao(arquivo)
+    def __init__(self, conteudo, versao):
+        super().__init__(conteudo)
+        self.versao = versao
 
 
 def _nome_backup(arquivo):
@@ -170,7 +167,6 @@ def _guardar_backup(arquivo):
     """Renomeia o arquivo estragado para que ele nunca seja sobrescrito."""
     backup = _nome_backup(arquivo)
     arquivo.replace(backup)
-    _lembrar_versao(arquivo)  # agora o arquivo não existe mais
     raise DadosCorrompidos(backup)
 
 
@@ -318,22 +314,17 @@ def _ligar_recorrentes(dados):
                 if (r["tipo"], r["descricao"], r["categoria"]) == (l["tipo"], l["descricao"], l["categoria"]):
                     l["recorrente"] = r["id"]
                     break
+    # Os que sobraram com "recorrente": true eram de um recorrente que já foi parado.
+    # Recebem um id que não aponta para nada, como acontece hoje ao parar um recorrente.
+    for l in dados["lancamentos"]:
+        if l.get("recorrente") is True:
+            l["recorrente"] = uuid.uuid4().hex
 
 
-def carregar_dados(arquivo=None):
-    """Lê os dados do arquivo JSON.
-
-    - Arquivo não existe: começa vazio.
-    - Formato antigo (só uma lista de gastos): converte para o formato novo.
-    - Arquivo ilegível: guarda uma cópia de backup e lança DadosCorrompidos.
-      Assim o próximo salvamento não apaga o histórico antigo.
-    - Alguns itens inválidos (valor que não é número, data errada...): copia o
-      arquivo para um backup e lança DadosCorrompidos com o que deu para
-      aproveitar em 'dados'.
-    """
-    arquivo = Path(arquivo or ARQUIVO)
+def _carregar_json(arquivo):
+    """Lê o gastos.json da versão antiga (só usado na migração para o banco)."""
+    arquivo = Path(arquivo)
     if not arquivo.exists():
-        _lembrar_versao(arquivo)
         return dados_vazios()
     try:
         with open(arquivo, "r", encoding="utf-8") as f:
@@ -348,7 +339,6 @@ def carregar_dados(arquivo=None):
 
     dados, ignorados = _ler_conteudo(conteudo)
     _ligar_recorrentes(dados)
-    _lembrar_versao(arquivo)
     if ignorados:
         backup = _nome_backup(arquivo)
         shutil.copy2(arquivo, backup)
@@ -356,8 +346,80 @@ def carregar_dados(arquivo=None):
     return dados
 
 
+def _banco_sem_dados(arquivo):
+    """O banco não existe, ou existe mas nunca recebeu dados (só o contador de senhas)."""
+    if not arquivo.exists():
+        return True
+    try:
+        return banco.versao(arquivo) == 0
+    except sqlite3.DatabaseError:
+        return False  # banco estragado: carregar_dados cuida dele
+
+
+def _migrar_json(antigo, arquivo):
+    """Primeira abertura depois da troca para o banco: passa o gastos.json para
+    o banco e renomeia o JSON para gastos-migrado.json (nada é apagado).
+
+    Grava primeiro num arquivo temporário, que só no fim substitui o banco:
+    se algo der errado no meio, o JSON continua intacto e não sobra banco pela metade.
+    """
+    aviso = None
+    try:
+        dados = _carregar_json(antigo)
+    except DadosCorrompidos as erro:  # o que deu para aproveitar é migrado, e o aviso continua
+        aviso, dados = erro, erro.dados
+    temporario = arquivo.with_name(arquivo.name + ".migrando")
+    temporario.unlink(missing_ok=True)
+    try:
+        banco.gravar(temporario, dados)
+        temporario.replace(arquivo)
+    except BaseException:
+        temporario.unlink(missing_ok=True)
+        raise
+    if antigo.exists():  # um JSON ilegível já foi renomeado para -corrompido
+        antigo.replace(antigo.with_name(f"{antigo.stem}-migrado{antigo.suffix}"))
+    carregados = carregar_dados(arquivo)
+    if aviso:
+        aviso.dados = carregados
+        raise aviso
+    return carregados
+
+
+def carregar_dados(arquivo=None):
+    """Lê os dados do banco.
+
+    - Banco não existe: começa vazio (só ler não cria o banco).
+    - Existe um gastos.json da versão antiga: migra para o banco (veja _migrar_json).
+    - Banco ilegível: renomeia para gastos-corrompido-<data>.db e lança
+      DadosCorrompidos (com dados vazios), para nada ser gravado por cima dele.
+    """
+    arquivo = Path(arquivo or ARQUIVO)
+    antigo = arquivo.with_suffix(".json")
+    if antigo.exists() and _banco_sem_dados(arquivo):
+        return _migrar_json(antigo, arquivo)
+    if not arquivo.exists():
+        return Dados(dados_vazios(), 0)
+    try:
+        conteudo, versao = banco.ler(arquivo)
+    except sqlite3.DatabaseError:
+        _guardar_backup(arquivo)  # renomeia e lança DadosCorrompidos
+    dados = dados_vazios()
+    for chave, valor in conteudo.items():
+        if chave != "categorias":
+            dados[chave] = valor
+    for tipo in TIPOS:
+        if conteudo["categorias"][tipo]:  # banco sem categorias: ficam as padrão
+            dados["categorias"][tipo] = conteudo["categorias"][tipo]
+    # Toda categoria usada num lançamento precisa estar na lista, para aparecer nas telas
+    for item in dados["lancamentos"] + dados["recorrentes"]:
+        lista = dados["categorias"][item["tipo"]]
+        if item["categoria"] not in lista:
+            lista.append(item["categoria"])
+    return Dados(dados, versao)
+
+
 def _backup_do_dia(arquivo, hoje=None):
-    """Antes de gravar por cima, guarda uma cópia do arquivo por dia em
+    """Antes de gravar por cima, guarda uma cópia do banco por dia em
     "backups/" (a primeira versão de cada dia), mantendo os últimos 30 dias.
     Se a cópia não der certo, o salvamento continua normalmente."""
     if not arquivo.exists():
@@ -368,37 +430,30 @@ def _backup_do_dia(arquivo, hoje=None):
         if destino.exists():
             return
         pasta.mkdir(exist_ok=True)
-        shutil.copy2(arquivo, destino)
+        banco.copiar(arquivo, destino)
         copias = sorted(pasta.glob(f"{arquivo.stem}-????-??-??{arquivo.suffix}"))
         for antiga in copias[:-DIAS_DE_BACKUP]:
             antiga.unlink()
-    except OSError:
-        pass
+    except (OSError, sqlite3.Error):
+        destino.unlink(missing_ok=True)  # não deixa uma cópia pela metade
 
 
 def salvar_dados(dados, arquivo=None, forcar=False):
-    """Grava os dados no arquivo JSON de forma segura.
+    """Grava os dados no banco, numa transação (ou grava tudo, ou nada).
 
-    Escreve primeiro num arquivo temporário e só depois troca pelo original.
-    Se o computador desligar no meio, o arquivo antigo continua inteiro.
-
-    Se o arquivo foi alterado por outro programa depois de carregado, lança
+    Se 'dados' veio de carregar_dados e alguém gravou depois disso, lança
     DadosAlteradosPorFora em vez de apagar essas mudanças (forcar=True grava
-    mesmo assim).
+    mesmo assim). Lançamentos novos recebem um "id".
     """
     arquivo = Path(arquivo or ARQUIVO)
-    chave = str(arquivo.resolve())
-    if not forcar and chave in _versoes and _versao(arquivo) != _versoes[chave]:
-        raise DadosAlteradosPorFora()
-
     _backup_do_dia(arquivo)
-    temporario = arquivo.with_name(arquivo.name + ".tmp")
-    with open(temporario, "w", encoding="utf-8") as f:
-        json.dump(dados, f, ensure_ascii=False, indent=2, allow_nan=False)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(temporario, arquivo)  # troca "atômica": ou fica o antigo, ou o novo
-    _lembrar_versao(arquivo)
+    esperada = None if forcar else getattr(dados, "versao", None)
+    try:
+        nova = banco.gravar(arquivo, dados, esperada)
+    except banco.VersaoDiferente:
+        raise DadosAlteradosPorFora() from None
+    if isinstance(dados, Dados):
+        dados.versao = nova
 
 
 # ----------------------------------------------------------------------

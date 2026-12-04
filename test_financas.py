@@ -13,7 +13,9 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
+import banco
 import financas
 from financas import (
     DadosAlteradosPorFora,
@@ -83,7 +85,8 @@ class ComPastaTemporaria(unittest.TestCase):
         pasta = tempfile.TemporaryDirectory()
         self.addCleanup(pasta.cleanup)
         self.pasta = Path(pasta.name)
-        self.arquivo = self.pasta / "gastos.json"
+        self.arquivo = self.pasta / "gastos.db"
+        self.json = self.pasta / "gastos.json"  # o arquivo da versão antiga, que é migrado
 
 
 class TesteValidacao(unittest.TestCase):
@@ -224,19 +227,24 @@ class TesteCalculos(unittest.TestCase):
 
 class TesteArquivo(ComPastaTemporaria):
     def escrever(self, conteudo):
+        """Escreve um gastos.json da versão antiga, que é migrado ao carregar."""
         texto = conteudo if isinstance(conteudo, str) else json.dumps(conteudo)
-        self.arquivo.write_text(texto, encoding="utf-8")
+        self.json.write_text(texto, encoding="utf-8")
+
+    def sem_ids(self, lancamentos):
+        return [{k: v for k, v in l.items() if k != "id"} for l in lancamentos]
 
     def test_arquivo_inexistente_comeca_vazio(self):
         self.assertEqual(carregar_dados(self.arquivo), dados_vazios())
+        self.assertFalse(self.arquivo.exists())  # só ler não cria o banco
 
     def test_salvar_e_carregar(self):
         dados = dados_vazios()
         dados["lancamentos"].append(lancamento("receita", 10, "2026-10-01", "Ação", "Investimentos"))
         dados["orcamentos"]["Lazer"] = 300
         salvar_dados(dados, self.arquivo)
-        self.assertEqual(carregar_dados(self.arquivo), dados)
-        self.assertEqual(list(self.pasta.iterdir()), [self.arquivo])  # não sobra arquivo .tmp
+        self.assertEqual(carregar_dados(self.arquivo), dados)  # salvar escreveu o "id" em dados
+        self.assertEqual(list(self.pasta.iterdir()), [self.arquivo])  # não sobra arquivo temporário
 
     def test_converte_formato_antigo(self):
         self.escrever([{"descricao": "Uber", "valor": 20, "categoria": "Transporte", "data": "2026-10-01"}])
@@ -246,19 +254,58 @@ class TesteArquivo(ComPastaTemporaria):
         self.assertEqual(dados["recorrentes"], [])
         self.assertEqual(dados["categorias"], dados_vazios()["categorias"])
 
+    def test_migracao_renomeia_o_json_e_nao_repete(self):
+        self.escrever({"lancamentos": [lancamento("despesa", 20, "2026-10-01", "Uber", "Transporte")]})
+        original = self.json.read_text(encoding="utf-8")
+        primeira = carregar_dados(self.arquivo)
+        self.assertFalse(self.json.exists())
+        self.assertEqual((self.pasta / "gastos-migrado.json").read_text(encoding="utf-8"), original)
+        self.assertEqual(carregar_dados(self.arquivo), primeira)  # a segunda vez só lê o banco
+        self.assertEqual(len(primeira["lancamentos"]), 1)
+
+    def test_migracao_que_falha_nao_deixa_banco_pela_metade(self):
+        self.escrever({"lancamentos": [lancamento("despesa", 20, "2026-10-01")]})
+        with mock.patch("banco.gravar", side_effect=OSError("disco cheio")):
+            with self.assertRaises(OSError):
+                carregar_dados(self.arquivo)
+        self.assertTrue(self.json.exists())
+        self.assertEqual(sorted(p.name for p in self.pasta.iterdir()), ["gastos.json"])
+
+    def test_migra_mesmo_com_banco_so_com_controle(self):
+        banco.gravar_controle(self.arquivo, {"erros_login": "1"})  # senha errada antes de tudo
+        self.escrever({"lancamentos": [lancamento("despesa", 20, "2026-10-01")]})
+        self.assertEqual(len(carregar_dados(self.arquivo)["lancamentos"]), 1)
+
+    def test_migra_arquivo_antigo_com_recorrente_sem_id(self):
+        self.escrever({"lancamentos": [dict(lancamento("despesa", 50, "2026-10-01", "Academia", "Saúde"),
+                                            recorrente=True)]})
+        dados = carregar_dados(self.arquivo)
+        l = dados["lancamentos"][0]
+        self.assertIsInstance(l["recorrente"], str)  # ganhou um id que não aponta para nenhum recorrente
+        self.assertIsNone(recorrente_do_lancamento(dados, l))
+
     def test_arquivo_corrompido_vira_backup_e_nao_se_perde(self):
         self.escrever('[{"descricao": "Uber", "val')
         with self.assertRaises(DadosCorrompidos) as contexto:
             carregar_dados(self.arquivo)
 
         backup = contexto.exception.backup
-        self.assertFalse(self.arquivo.exists())
+        self.assertFalse(self.json.exists())
         self.assertEqual(backup.read_text(encoding="utf-8"), '[{"descricao": "Uber", "val')
         self.assertEqual(contexto.exception.dados, dados_vazios())
 
-        # Salvar depois disso cria um arquivo novo e não mexe no backup
+        # Salvar depois disso grava no banco e não mexe no backup
         salvar_dados(dados_vazios(), self.arquivo)
         self.assertTrue(backup.exists())
+
+    def test_banco_corrompido_vira_backup(self):
+        self.arquivo.write_text("isto não é um banco", encoding="utf-8")
+        with self.assertRaises(DadosCorrompidos) as contexto:
+            carregar_dados(self.arquivo)
+        self.assertFalse(self.arquivo.exists())
+        self.assertTrue(contexto.exception.backup.name.startswith("gastos-corrompido-"))
+        self.assertEqual(contexto.exception.backup.suffix, ".db")
+        self.assertEqual(contexto.exception.dados, dados_vazios())
 
     def test_itens_invalidos_sao_ignorados_e_o_resto_aproveitado(self):
         bom = lancamento("despesa", 20, "2026-10-01", "Uber", "Transporte")
@@ -275,18 +322,20 @@ class TesteArquivo(ComPastaTemporaria):
             "recorrentes": [{"tipo": "receita", "descricao": "Salário", "valor": 3500,
                              "categoria": "Salário", "dia": 40, "ultimo_mes": "2026-10"}],
         })
-        original = self.arquivo.read_text(encoding="utf-8")
+        original = self.json.read_text(encoding="utf-8")
         with self.assertRaises(DadosCorrompidos) as contexto:
             carregar_dados(self.arquivo)
 
         erro = contexto.exception
         self.assertEqual(erro.ignorados, 7)
-        self.assertEqual(erro.dados["lancamentos"], [bom])
+        self.assertEqual(self.sem_ids(erro.dados["lancamentos"]), [bom])
         self.assertEqual(erro.dados["orcamentos"], {"Lazer": 300})
         self.assertEqual(erro.dados["recorrentes"], [])
-        # O original continua no lugar e também foi copiado para o backup
-        self.assertEqual(self.arquivo.read_text(encoding="utf-8"), original)
+        # O original foi guardado duas vezes: no backup e como gastos-migrado.json
+        self.assertEqual((self.pasta / "gastos-migrado.json").read_text(encoding="utf-8"), original)
         self.assertEqual(erro.backup.read_text(encoding="utf-8"), original)
+        # O que foi aproveitado já está no banco
+        self.assertEqual(self.sem_ids(carregar_dados(self.arquivo)["lancamentos"]), [bom])
 
     def test_secoes_com_tipo_errado(self):
         self.escrever({"lancamentos": None, "orcamentos": [], "recorrentes": {}})
@@ -308,14 +357,14 @@ class TesteArquivo(ComPastaTemporaria):
         with self.assertRaises(ValueError):
             salvar_dados(dados, self.arquivo)
 
-    def test_percebe_quando_outro_programa_alterou_o_arquivo(self):
+    def test_percebe_quando_outro_pedido_gravou_no_meio(self):
         salvar_dados(dados_vazios(), self.arquivo)
         dados = carregar_dados(self.arquivo)
 
-        # A outra versão do programa salva um lançamento enquanto esta estava aberta
+        # Outro pedido grava um lançamento enquanto este estava com os dados abertos
         outra = dados_vazios()
-        outra["lancamentos"].append(lancamento("despesa", 99, "2026-10-01", "Feito na outra janela"))
-        self.escrever(outra)
+        outra["lancamentos"].append(lancamento("despesa", 99, "2026-10-01", "Feito no outro pedido"))
+        salvar_dados(outra, self.arquivo)
 
         dados["orcamentos"]["Lazer"] = 300
         with self.assertRaises(DadosAlteradosPorFora):
@@ -327,7 +376,7 @@ class TesteArquivo(ComPastaTemporaria):
 
     def test_forcar_salva_mesmo_com_alteracao_de_fora(self):
         dados = carregar_dados(self.arquivo)
-        self.escrever(dados_vazios())
+        salvar_dados(dados_vazios(), self.arquivo)
         salvar_dados(dados, self.arquivo, forcar=True)
         salvar_dados(dados, self.arquivo)  # e depois disso segue normal
 
@@ -337,8 +386,8 @@ class TesteArquivo(ComPastaTemporaria):
             dados["orcamentos"]["Lazer"] = 100 + i
             salvar_dados(dados, self.arquivo)
 
-    def test_caminho_padrao_e_o_arquivo_do_modulo(self):
-        self.assertEqual(financas.ARQUIVO.name, "gastos.json")
+    def test_caminho_padrao_e_o_banco_ao_lado_do_modulo(self):
+        self.assertEqual(financas.ARQUIVO.name, "gastos.db")
 
 
 class TesteCategorias(ComPastaTemporaria):
@@ -442,10 +491,12 @@ class TesteRecorrentes(ComPastaTemporaria):
         recorrente = dados["recorrentes"][0]
         self.assertTrue(recorrente["id"])
         self.assertIs(recorrente_do_lancamento(dados, dados["lancamentos"][0]), recorrente)
-        self.assertIs(dados["lancamentos"][1]["recorrente"], True)  # o recorrente dele já foi parado
+        # O recorrente da academia já tinha sido parado: ganha um id que não aponta para nada
+        self.assertIsInstance(dados["lancamentos"][1]["recorrente"], str)
+        self.assertIsNone(recorrente_do_lancamento(dados, dados["lancamentos"][1]))
 
     def escrever_antigo(self):
-        self.arquivo.write_text(json.dumps({
+        self.json.write_text(json.dumps({
             "lancamentos": [
                 dict(lancamento("receita", 3500, "2026-10-05", "Salário", "Salário"), recorrente=True),
                 dict(lancamento("despesa", 50, "2026-10-01", "Academia", "Saúde"), recorrente=True),
@@ -656,7 +707,7 @@ class TesteNovosDadosNoArquivo(ComPastaTemporaria):
         self.assertEqual(lido["icones"], {"Lazer": "🎮"})
 
     def test_conta_invalida_e_ignorada_com_backup(self):
-        self.arquivo.write_text(json.dumps({"contas": [{"id": "x", "nome": "Cartão", "tipo": "cartao"}]}),
+        self.json.write_text(json.dumps({"contas": [{"id": "x", "nome": "Cartão", "tipo": "cartao"}]}),
                                 encoding="utf-8")
         with self.assertRaises(DadosCorrompidos) as erro:
             carregar_dados(self.arquivo)
@@ -669,28 +720,39 @@ class TesteNovosDadosNoArquivo(ComPastaTemporaria):
         self.assertEqual((novo["conta"], novo["pendente"], novo["parcela"]), ("c1", True, "1/2"))
 
 
+    def test_editar_mantem_o_id(self):
+        antigo = dict(lancamento("despesa", 10.0, "2026-01-01"), id=7)
+        novo = manter_extras(antigo, lancamento("despesa", 20.0, "2026-01-01"))
+        self.assertEqual(novo["id"], 7)
+
 class TesteBackupDiario(ComPastaTemporaria):
     def test_guarda_uma_copia_por_dia_antes_de_gravar_por_cima(self):
-        salvar_dados(dados_vazios(), self.arquivo)  # o arquivo ainda não existia: nada a copiar
+        salvar_dados(dados_vazios(), self.arquivo)  # o banco ainda não existia: nada a copiar
         self.assertFalse((self.pasta / "backups").exists())
         dados = dados_vazios()
         dados["orcamentos"]["Lazer"] = 100.0
         salvar_dados(dados, self.arquivo)
         salvar_dados(dados, self.arquivo)
-        copias = list((self.pasta / "backups").glob("gastos-*.json"))
+        copias = list((self.pasta / "backups").glob("gastos-*.db"))
         self.assertEqual(len(copias), 1)
-        self.assertEqual(json.loads(copias[0].read_text(encoding="utf-8"))["orcamentos"], {})
+        self.assertEqual(carregar_dados(copias[0])["orcamentos"], {})  # a cópia é de antes
 
     def test_mantem_so_os_ultimos_dias(self):
         pasta = self.pasta / "backups"
         pasta.mkdir()
         for dia in range(1, 36):
-            (pasta / f"gastos-2026-01-{dia:02d}.json").write_text("{}", encoding="utf-8")
-        self.arquivo.write_text("{}", encoding="utf-8")
+            (pasta / f"gastos-2026-01-{dia:02d}.db").write_text("", encoding="utf-8")
+        salvar_dados(dados_vazios(), self.arquivo)
         financas._backup_do_dia(self.arquivo, hoje=date(2026, 2, 1))
-        copias = sorted(p.name for p in pasta.glob("gastos-*.json"))
+        copias = sorted(p.name for p in pasta.glob("gastos-*.db"))
         self.assertEqual(len(copias), financas.DIAS_DE_BACKUP)
-        self.assertEqual(copias[-1], "gastos-2026-02-01.json")
+        self.assertEqual(copias[-1], "gastos-2026-02-01.db")
+
+    def test_backup_que_falha_nao_impede_de_salvar(self):
+        salvar_dados(dados_vazios(), self.arquivo)
+        with mock.patch("banco.copiar", side_effect=OSError("sem espaço")):
+            salvar_dados(dados_vazios(), self.arquivo)
+        self.assertEqual(list((self.pasta / "backups").glob("*")), [])  # nenhuma cópia pela metade
 
 
 class TesteImportarExtrato(unittest.TestCase):
